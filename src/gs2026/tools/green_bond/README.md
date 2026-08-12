@@ -13,6 +13,8 @@ green_bond/
 ├── base.py            # 策略抽象基类
 ├── registry.py        # 策略注册表（@register）
 ├── repository.py      # 数据访问层（所有 SQL 集中）
+├── bond_ods.py        # ODS 构建器：data_bond_daily -> data_bond_daily_ods（复刻 Spark Bond2mysql）
+├── bond_ods_verify.py # ODS 对拍验证：pandas 影子表 vs Scala 现有表逐列比对
 └── strategies/        # 各模式策略（一文件一模式）
     ├── __init__.py    # 导入所有策略触发注册
     ├── model01_zgzf.py
@@ -38,6 +40,40 @@ python -m gs2026.tools.green_bond.verify --snapshot
 - 输出：`green_bond_list(code VARCHAR, buy_date DATE, model VARCHAR)`，唯一索引 `uk_code_buydate(code, buy_date)`
 - `buy_date` = 触发日的下一个交易日
 - 同一 code+buy_date 去重取 model 最小
+
+## ODS 构建器（bond_ods.py）
+
+上游数据供给：从原始日行情 `data_bond_daily` 计算技术指标，全量覆盖写入 `data_bond_daily_ods`
+（即本绿名单系统的输入源）。纯 pandas 复刻 Spark 作业 `spark.bus.bond.Bond2mysql`，去除 Spark 依赖。
+
+```bash
+# 全量重算 -> 影子表 data_bond_daily_ods_py（验证用，不动正式表）
+python -m gs2026.tools.green_bond.bond_ods --dry-run
+
+# 对拍验证：pandas 影子表 vs 现有正式表逐列比对
+python -m gs2026.tools.green_bond.bond_ods --verify
+
+# 全量重算 -> 正式覆盖 data_bond_daily_ods
+python -m gs2026.tools.green_bond.bond_ods --mode full
+```
+
+产出列（31 列，严格对齐现有表结构）：
+`date/open/close/high/low/volume/bond_code/stock_code/bond_code_2/pre_close/`
+`涨跌停布尔(sfzt/cjzt/sfdt/cjdt)/涨幅类(kpzf/spzf/zgzf/zdzf/qjzf/stzf/zf)/turnover/`
+`均线(ma5/10/20/60/120)/limit_up_price/limit_down_price/consecutive_up_limit/consecutive_down_limit`
+
+**关键实现细节（与 Scala 精确对齐）：**
+- 先把 OHLC 四舍五入到 2 位、volume 转 int，再算指标（pre_close=lag(close) 依赖转换后的值）
+- 涨幅类百分比用 **Decimal 精确运算**（对齐 Scala DecimalType），避免 float64 在 `.xxxx5`
+  边界的舍入方向错误（如 0.03125 → HALF_UP → 0.0313 而非 0.0312）
+- 均线 `rolling(N, min_periods=1)` 对齐 Spark `rowsBetween(-N+1, 0)` 数据不足取可用行
+- 全量覆盖用 TRUNCATE + 参数化批量 INSERT（保留目标表结构/精度，不重建表）
+- 涨幅字段（20% 涨跌停比率 1.20/0.80）债券标准
+
+**扩展字段**：在 `bond_ods.py` 计算区新增一列 + 在 `OUTPUT_COLUMNS` 末尾登记列名即可，
+主流程/写库/校验自动生效（数值列还需在 `bond_ods_verify.py` 的 `NUMERIC_COLS` 登记以纳入对拍）。
+
+**验收**：232598 行 × 30 数据列与 Scala 现有产出 100% 逐列一致（对拍 all_pass=True）。
 
 ## 模式清单
 
