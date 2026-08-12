@@ -7,6 +7,7 @@ import logging
 import time
 from flask import Blueprint, render_template, request, jsonify
 from datetime import datetime
+from sqlalchemy import text
 
 from gs2026.common.pipeline import FilterConfig, UnifiedPipeline
 from gs2026.common.pipeline.pipeline import IntersectionCalculator
@@ -506,6 +507,80 @@ def aggregate_by_window(results: list, window_minutes: int = 10) -> dict:
     }
 
 
+def _filter_timestamps_by_tick_diff(engine, date: str, timestamps: list,
+                                    stock_filter: bool, bond_filter: bool,
+                                    stock_threshold: float = 0.0,
+                                    bond_threshold: float = 0.0) -> list:
+    """根据大盘Tick差预筛选时间点
+    
+    如果勾选了股票Tick差过滤，只保留股票大盘tick_diff >= threshold的时间点
+    如果勾选了债券Tick差过滤，只保留债券大盘tick_diff >= threshold的时间点
+    如果两者都勾选，只保留两者都满足条件的时间点
+    
+    Args:
+        engine: 数据库引擎
+        date: 日期（YYYYMMDD格式）
+        timestamps: 原始时间点列表
+        stock_filter: 是否启用股票Tick差过滤
+        bond_filter: 是否启用债券Tick差过滤
+        stock_threshold: 股票Tick差阈值
+        bond_threshold: 债券Tick差阈值
+    
+    Returns:
+        满足条件的时间点列表（保持原始顺序）
+    """
+    if not stock_filter and not bond_filter:
+        return timestamps  # 无需过滤
+    
+    if not timestamps:
+        return []
+    
+    valid_timestamps = set(timestamps)
+    
+    # 获取股票大盘Tick差满足条件的时间点
+    if stock_filter:
+        stock_table = f"monitor_gp_apqd_{date}"
+        stock_sql = text(f"""
+            SELECT tick_time FROM {stock_table}
+            WHERE tick_time IN :timestamps AND tick_diff >= :threshold
+        """)
+        try:
+            with engine.connect() as conn:
+                result = conn.execute(stock_sql, {
+                    'timestamps': tuple(timestamps),
+                    'threshold': stock_threshold
+                })
+                stock_valid = {row[0] for row in result}
+                valid_timestamps &= stock_valid  # 取交集
+                logger.info(f"股票Tick差过滤: {len(stock_valid)}/{len(timestamps)} 时间点满足条件")
+        except Exception as e:
+            logger.warning(f"查询股票大盘tick_diff失败: {e}")
+    
+    # 获取债券大盘Tick差满足条件的时间点
+    if bond_filter:
+        bond_table = f"monitor_zq_apqd_{date}"
+        bond_sql = text(f"""
+            SELECT tick_time FROM {bond_table}
+            WHERE tick_time IN :timestamps AND tick_diff >= :threshold
+        """)
+        try:
+            with engine.connect() as conn:
+                result = conn.execute(bond_sql, {
+                    'timestamps': tuple(timestamps),
+                    'threshold': bond_threshold
+                })
+                bond_valid = {row[0] for row in result}
+                valid_timestamps &= bond_valid  # 取交集
+                logger.info(f"债券Tick差过滤: {len(bond_valid)}/{len(timestamps)} 时间点满足条件")
+        except Exception as e:
+            logger.warning(f"查询债券大盘tick_diff失败: {e}")
+    
+    # 保持原始顺序
+    filtered = [ts for ts in timestamps if ts in valid_timestamps]
+    logger.info(f"大盘Tick差预筛选: {len(filtered)}/{len(timestamps)} 时间点最终有效")
+    return filtered
+
+
 # ==================== 回溯核心逻辑 ====================
 
 def _run_backtrace_core(date, stock_config, bond_config, start_time, end_time):
@@ -575,6 +650,32 @@ def _run_backtrace_core(date, stock_config, bond_config, start_time, end_time):
 
     stock_pipeline = UnifiedPipeline(stock_filter_config, actual_date)
     bond_pipeline = UnifiedPipeline(bond_filter_config, actual_date)
+
+    # 【新增】根据大盘Tick差预筛选时间点
+    yield {'type': 'preload', 'msg': '应用大盘Tick差过滤...'}
+    filtered_timestamps = _filter_timestamps_by_tick_diff(
+        engine, actual_date, timestamps,
+        stock_filter_config.stock_market_tick_diff_filter,
+        bond_filter_config.bond_market_tick_diff_filter,
+        stock_filter_config.stock_market_tick_diff_threshold,
+        bond_filter_config.bond_market_tick_diff_threshold
+    )
+    
+    if not filtered_timestamps:
+        elapsed = time.time() - _t0
+        yield {'type': 'done', 'data': {
+            'results': [],
+            'statistics': {
+                'total_timestamps': len(timestamps),
+                'filtered_timestamps': 0,
+                'elapsed_seconds': round(elapsed, 2)
+            }
+        }}
+        return
+    
+    # 使用过滤后的时间点
+    timestamps = filtered_timestamps
+    total = len(timestamps)
 
     # === 按tick分批处理（每批只查该窗口+候选code的sssj）===
     results = []

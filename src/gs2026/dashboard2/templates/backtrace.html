@@ -114,7 +114,7 @@
                         </div>
                         <hr style="border: none; border-top: 2px solid #ddd; margin: 15px 0;">
                         
-                        <!-- 个股条件 -->
+                        <!-- 个股条件（共同） -->
                         <div class="filter-group">
                             <label class="filter-label" style="color: #2e7d32; font-weight: bold;">📈 个股条件</label>
                         </div>
@@ -187,6 +187,17 @@
                                 </select>
                             </div>
                         </div>
+                        
+                        <!-- 股票单独条件 -->
+                        <hr style="border: none; border-top: 2px solid #ddd; margin: 15px 0;">
+                        <div class="filter-group">
+                            <label class="filter-label" style="color: #7c4dff; font-weight: bold;">📌 股票专属条件</label>
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">
+                                <input type="checkbox" id="stockBondFilter"> 仅显示有转债的股票
+                            </label>
+                        </div>
                     </div>
 
                     <!-- 债券过滤配置 -->
@@ -206,7 +217,6 @@
                         <div class="filter-group">
                             <label class="filter-label" style="color: #1565c0; font-weight: bold;">🏭 板块条件</label>
                         </div>
-                        <!-- 【修改】债券仅行业次数前N - 改为select类型，与股票一致 -->
                         <div class="filter-group">
                             <label class="filter-label">仅行业次数前N</label>
                             <div style="display:flex;gap:6px;">
@@ -237,30 +247,9 @@
                         </div>
                         <hr style="border: none; border-top: 2px solid #ddd; margin: 15px 0;">
                         
-                        <!-- 个股条件 -->
+                        <!-- 个股条件（共同） -->
                         <div class="filter-group">
                             <label class="filter-label" style="color: #2e7d32; font-weight: bold;">📈 个股条件</label>
-                        </div>
-                        <div class="filter-group">
-                            <label class="filter-label">
-                                <input type="checkbox" id="bondGreenFilter"> 隐藏绿名单
-                            </label>
-                        </div>
-                        <div class="filter-group">
-                            <label class="filter-label">仅前N金额</label>
-                            <div style="display:flex;gap:6px;">
-                                <select id="bondTopNAmount" class="form-select">
-                                    <option value="0">不限</option>
-                                    <option value="10">前10</option>
-                                    <option value="20" selected>前20</option>
-                                    <option value="30">前30</option>
-                                    <option value="50">前50</option>
-                                </select>
-                                <select id="bondTopNAmountMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
-                                    <option value="ranking">排行</option>
-                                    <option value="predicate">谓词</option>
-                                </select>
-                            </div>
                         </div>
                         <div class="filter-group">
                             <label class="filter-label">仅前区间次数</label>
@@ -293,11 +282,14 @@
                             </div>
                         </div>
                         <div class="filter-group">
-                            <label class="filter-label">仅1分钟金额前N</label>
-                            <div style="display:flex;gap:6px;">
-                                <input type="number" id="bondMin1AmountTopN" class="form-select"
-                                       value="0" min="0" step="1" placeholder="0=不限">
-                                <select id="bondMin1AmountTopNMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                            <label class="filter-label">涨跌幅区间 (%)</label>
+                            <div style="display:flex;gap:6px;align-items:center;">
+                                <input type="number" id="bondChangeMin" class="form-select"
+                                       value="" min="-20" max="20" step="0.1" placeholder="最小">
+                                <span>~</span>
+                                <input type="number" id="bondChangeMax" class="form-select"
+                                       value="" min="-20" max="20" step="0.1" placeholder="最大">
+                                <select id="bondChangeRangeMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
                                     <option value="ranking">排行</option>
                                     <option value="predicate">谓词</option>
                                 </select>
@@ -318,14 +310,38 @@
                             </div>
                         </div>
                         <div class="filter-group">
-                            <label class="filter-label">涨跌幅区间 (%)</label>
-                            <div style="display:flex;gap:6px;align-items:center;">
-                                <input type="number" id="bondChangeMin" class="form-select"
-                                       value="" min="-20" max="20" step="0.1" placeholder="最小">
-                                <span>~</span>
-                                <input type="number" id="bondChangeMax" class="form-select"
-                                       value="" min="-20" max="20" step="0.1" placeholder="最大">
-                                <select id="bondChangeRangeMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                            <label class="filter-label">仅1分钟金额前N</label>
+                            <div style="display:flex;gap:6px;">
+                                <input type="number" id="bondMin1AmountTopN" class="form-select"
+                                       value="0" min="0" step="1" placeholder="0=不限">
+                                <select id="bondMin1AmountTopNMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                                    <option value="ranking">排行</option>
+                                    <option value="predicate">谓词</option>
+                                </select>
+                            </div>
+                        </div>
+                        
+                        <!-- 债券单独条件 -->
+                        <hr style="border: none; border-top: 2px solid #ddd; margin: 15px 0;">
+                        <div class="filter-group">
+                            <label class="filter-label" style="color: #7c4dff; font-weight: bold;">📌 债券专属条件</label>
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">
+                                <input type="checkbox" id="bondGreenFilter"> 隐藏绿名单
+                            </label>
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">仅前N金额</label>
+                            <div style="display:flex;gap:6px;">
+                                <select id="bondTopNAmount" class="form-select">
+                                    <option value="0">不限</option>
+                                    <option value="10">前10</option>
+                                    <option value="20" selected>前20</option>
+                                    <option value="30">前30</option>
+                                    <option value="50">前50</option>
+                                </select>
+                                <select id="bondTopNAmountMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
                                     <option value="ranking">排行</option>
                                     <option value="predicate">谓词</option>
                                 </select>

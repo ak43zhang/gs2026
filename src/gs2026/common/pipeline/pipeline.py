@@ -297,20 +297,9 @@ class UnifiedPipeline:
         """
         过滤股票
         
-        Args:
-            stocks: 股票原始数据
-            monitor_performance: 是否监控性能
-        
-        Returns:
-            过滤后的股票列表
+        【注意】大盘Tick差过滤已移到backtrace.py作为时间点预筛选，
+        此函数只负责个股过滤逻辑
         """
-        # 【新增】大盘Tick差前置检查
-        if self.config.stock_market_tick_diff_filter:
-            tick_diff = self._get_market_tick_diff('stock')
-            if tick_diff is not None and tick_diff < self.config.stock_market_tick_diff_threshold:
-                # 大盘条件不满足，返回空列表
-                return []
-        
         if not self.config.is_stock_filter_active():
             return stocks
         
@@ -336,20 +325,9 @@ class UnifiedPipeline:
         """
         过滤债券
         
-        Args:
-            bonds: 债券原始数据
-            monitor_performance: 是否监控性能
-        
-        Returns:
-            过滤后的债券列表
+        【注意】大盘Tick差过滤已移到backtrace.py作为时间点预筛选，
+        此函数只负责个债过滤逻辑
         """
-        # 【新增】大盘Tick差前置检查
-        if self.config.bond_market_tick_diff_filter:
-            tick_diff = self._get_market_tick_diff('bond')
-            if tick_diff is not None and tick_diff < self.config.bond_market_tick_diff_threshold:
-                # 大盘条件不满足，返回空列表
-                return []
-        
         if not self.config.is_bond_filter_active():
             return bonds
         
