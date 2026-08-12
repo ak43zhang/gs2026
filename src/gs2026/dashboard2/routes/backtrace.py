@@ -535,11 +535,24 @@ def _filter_timestamps_by_tick_diff(engine, date: str, timestamps: list,
     if not timestamps:
         return []
     
-    valid_timestamps = set(timestamps)
+    # 【修复】标准化时间格式（去除微秒）
+    normalized_timestamps = []
+    ts_map = {}  # 原始时间 -> 标准化时间
+    for ts in timestamps:
+        # 处理带微秒的时间格式 13:05:12.123456 -> 13:05:12
+        if '.' in ts:
+            normalized = ts.split('.')[0]
+        else:
+            normalized = ts
+        normalized_timestamps.append(normalized)
+        ts_map[normalized] = ts  # 保留原始映射
+    
+    valid_timestamps = set(normalized_timestamps)
     
     # 获取股票大盘Tick差满足条件的时间点
     if stock_filter:
         stock_table = f"monitor_gp_apqd_{date}"
+        # 【修复】使用标准化后的时间列表
         stock_sql = text(f"""
             SELECT tick_time FROM {stock_table}
             WHERE tick_time IN :timestamps AND tick_diff >= :threshold
@@ -547,10 +560,10 @@ def _filter_timestamps_by_tick_diff(engine, date: str, timestamps: list,
         try:
             with engine.connect() as conn:
                 result = conn.execute(stock_sql, {
-                    'timestamps': tuple(timestamps),
+                    'timestamps': tuple(normalized_timestamps),
                     'threshold': stock_threshold
                 })
-                stock_valid = {row[0] for row in result}
+                stock_valid = {str(row[0]) for row in result}
                 valid_timestamps &= stock_valid  # 取交集
                 logger.info(f"股票Tick差过滤: {len(stock_valid)}/{len(timestamps)} 时间点满足条件")
         except Exception as e:
@@ -566,17 +579,17 @@ def _filter_timestamps_by_tick_diff(engine, date: str, timestamps: list,
         try:
             with engine.connect() as conn:
                 result = conn.execute(bond_sql, {
-                    'timestamps': tuple(timestamps),
+                    'timestamps': tuple(normalized_timestamps),
                     'threshold': bond_threshold
                 })
-                bond_valid = {row[0] for row in result}
+                bond_valid = {str(row[0]) for row in result}
                 valid_timestamps &= bond_valid  # 取交集
                 logger.info(f"债券Tick差过滤: {len(bond_valid)}/{len(timestamps)} 时间点满足条件")
         except Exception as e:
             logger.warning(f"查询债券大盘tick_diff失败: {e}")
     
-    # 保持原始顺序
-    filtered = [ts for ts in timestamps if ts in valid_timestamps]
+    # 【修复】返回原始格式的时间点（保持原始顺序）
+    filtered = [ts_map.get(ts, ts) for ts in normalized_timestamps if ts in valid_timestamps]
     logger.info(f"大盘Tick差预筛选: {len(filtered)}/{len(timestamps)} 时间点最终有效")
     return filtered
 
@@ -621,9 +634,6 @@ def _run_backtrace_core(date, stock_config, bond_config, start_time, end_time):
     if not timestamps:
         yield {'type': 'error', 'message': '指定时间范围内无数据'}
         return
-
-    total = len(timestamps)
-    yield {'type': 'start', 'total': total}
 
     engine = _get_shared_engine()
     load_end = et if et else timestamps[-1]
@@ -673,9 +683,10 @@ def _run_backtrace_core(date, stock_config, bond_config, start_time, end_time):
         }}
         return
     
-    # 使用过滤后的时间点
+    # 【修复】使用过滤后的时间点，并发送正确的total
     timestamps = filtered_timestamps
     total = len(timestamps)
+    yield {'type': 'start', 'total': total}  # 【修复】在预筛选后发送正确的total
 
     # === 按tick分批处理（每批只查该窗口+候选code的sssj）===
     results = []
