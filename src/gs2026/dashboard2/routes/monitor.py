@@ -2434,7 +2434,87 @@ def get_chart_data(bond_code, stock_code):
         }), 500
 
 
+@monitor_bp.route('/chart-data/bond-batch', methods=['POST'])
+def get_bond_charts_batch():
+    """批量获取多只债券分时数据（债券榜单批量分时图弹窗，扩展功能）。
 
+    纯新增路由，不影响既有 /chart-data/<bond>/<stock> 单券接口。
+
+    Request JSON:
+        {
+            "codes": ["113050", "127084", ...],   # 债券代码列表，最多16
+            "date": "20260812",                    # 可选，默认今天
+            "since": {"113050": "10:23:15", ...}   # 可选增量游标
+        }
+
+    Returns:
+        { "success": true, "data": {code: [ticks...]}, "count": N }
+    """
+    MAX_CODES = 16
+    try:
+        payload = request.get_json(silent=True) or {}
+        codes = payload.get('codes') or []
+        if not isinstance(codes, list):
+            codes = []
+        # 去重保序 + 上限截断（后端硬保险）
+        seen = set()
+        uniq = []
+        for c in codes:
+            cs = str(c).strip()
+            if cs and cs not in seen:
+                seen.add(cs)
+                uniq.append(cs)
+        uniq = uniq[:MAX_CODES]
+
+        date = payload.get('date')
+        since = payload.get('since') if isinstance(payload.get('since'), dict) else None
+
+        date = payload.get('date')
+        since = payload.get('since') if isinstance(payload.get('since'), dict) else None
+
+        # 【调试计时】
+        import time as _time
+        _t0 = _time.time()
+        data = data_service.get_bond_ticks_batch(uniq, date=date, since=since)
+        _dt = (_time.time() - _t0) * 1000
+
+        return jsonify({
+            'success': True,
+            'data': data,
+            'count': len(data),
+            '_v': 'clean-1',
+            '_debug': {'service_ms': int(_dt), 'codes': len(uniq)}
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+@monitor_bp.route('/bond-market-avg', methods=['GET'])
+def get_bond_market_avg():
+    """获取债券大盘均值分时数据（用于债券榜单批量分时图弹窗）
+    
+    Query Params:
+        date: 日期 YYYYMMDD，默认今天
+    
+    Returns:
+        { 'success': True, 'data': [{'time': '09:30:00', 'change_pct': 0.5}, ...] }
+    """
+    try:
+        date = request.args.get('date')
+        data = data_service.get_bond_market_avg(date)
+        return jsonify({
+            'success': True,
+            'data': data,
+            'count': len(data)
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
 
 
 # ==================== 债券数据增强函数 ====================
@@ -4508,3 +4588,89 @@ def update_scheme_status(scheme_id):
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+
+
+@monitor_bp.route('/current-filters', methods=['GET'])
+def get_current_filters():
+    """【新增】获取当前监控页面的过滤条件
+    
+    供 backtrace 页面同步使用，返回当前 monitor 的过滤配置
+    """
+    try:
+        # 从请求参数中获取当前条件（前端传递）
+        # 或者从 session / 缓存中读取
+        stock_filters = {
+            'bond_mode': request.args.get('stock_bond_mode', 'false').lower() == 'true',
+            'topn_industry': int(request.args.get('stock_topn_industry', 0) or 0),
+            'topn_industry_pct': int(request.args.get('stock_topn_industry_pct', 0) or 0),
+            'topn_window': int(request.args.get('stock_topn_window', 0) or 0),
+            'topn_count': int(request.args.get('stock_topn_count', 0) or 0),
+            'min1_amount_topn': int(request.args.get('stock_min1_amount_topn', 0) or 0),
+        }
+        
+        # 区间条件
+        stock_change_min = request.args.get('stock_change_min')
+        stock_change_max = request.args.get('stock_change_max')
+        if stock_change_min or stock_change_max:
+            stock_filters['change_range'] = {
+                'min': float(stock_change_min) if stock_change_min else None,
+                'max': float(stock_change_max) if stock_change_max else None,
+                'mode': request.args.get('stock_change_range_mode', 'ranking')
+            }
+        
+        stock_min1_change_min = request.args.get('stock_min1_change_min')
+        stock_min1_change_max = request.args.get('stock_min1_change_max')
+        if stock_min1_change_min or stock_min1_change_max:
+            stock_filters['min1_change_range'] = {
+                'min': float(stock_min1_change_min) if stock_min1_change_min else None,
+                'max': float(stock_min1_change_max) if stock_min1_change_max else None,
+                'mode': request.args.get('stock_min1_change_range_mode', 'ranking')
+            }
+        
+        bond_filters = {
+            'green_list': request.args.get('bond_green_list', 'false').lower() == 'true',
+            'topn_industry': int(request.args.get('bond_topn_industry', 0) or 0),
+            'topn_industry_pct': int(request.args.get('bond_topn_industry_pct', 0) or 0),
+            'topn_amount': int(request.args.get('bond_topn_amount', 0) or 0),
+            'topn_window': int(request.args.get('bond_topn_window', 0) or 0),
+            'topn_count': int(request.args.get('bond_topn_count', 0) or 0),
+            'min1_amount_topn': int(request.args.get('bond_min1_amount_topn', 0) or 0),
+        }
+        
+        # 债券区间条件
+        bond_change_min = request.args.get('bond_change_min')
+        bond_change_max = request.args.get('bond_change_max')
+        if bond_change_min or bond_change_max:
+            bond_filters['change_range'] = {
+                'min': float(bond_change_min) if bond_change_min else None,
+                'max': float(bond_change_max) if bond_change_max else None,
+                'mode': request.args.get('bond_change_range_mode', 'ranking')
+            }
+        
+        bond_min1_change_min = request.args.get('bond_min1_change_min')
+        bond_min1_change_max = request.args.get('bond_min1_change_max')
+        if bond_min1_change_min or bond_min1_change_max:
+            bond_filters['min1_change_range'] = {
+                'min': float(bond_min1_change_min) if bond_min1_change_min else None,
+                'max': float(bond_min1_change_max) if bond_min1_change_max else None,
+                'mode': request.args.get('bond_min1_change_range_mode', 'ranking')
+            }
+        
+        return jsonify({
+            'code': 0,
+            'message': 'success',
+            'data': {
+                'stock': stock_filters,
+                'bond': bond_filters
+            }
+        })
+        
+    except Exception as e:
+        print(f"[get_current_filters] 获取过滤条件失败: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'code': -1,
+            'message': str(e),
+            'data': None
+        }), 500

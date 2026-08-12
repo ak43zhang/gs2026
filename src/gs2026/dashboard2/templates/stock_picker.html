@@ -594,7 +594,8 @@
                 <div id="crossPanel">
                 <!-- 搜索区域 -->
                 <div class="search-section">
-                    <div style="display: flex; align-items: center; gap: 15px; flex-wrap: wrap;">
+                    <!-- 第一行：搜索 + 基础筛选 -->
+                    <div style="display: flex; align-items: center; gap: 15px; flex-wrap: wrap; margin-bottom: 10px;">
                         <div class="search-input-wrapper" style="flex: 1; min-width: 300px;">
                             <span class="search-icon">🔍</span>
                             <input type="text" 
@@ -619,38 +620,61 @@
                             <input type="checkbox" id="bondFilter" style="cursor: pointer;">
                             <span style="font-size: 13px; color: #1565C0;">📊 仅显示有债券</span>
                         </label>
+                    </div>
+                    
+                    <!-- 第二行：区间筛选 -->
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                         
-                        <!-- 股票涨跌幅筛选 -->
+                        <!-- 【修改】股票涨跌幅区间筛选 -->
                         <label class="range-filter" style="display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #fff5f5; border: 1px solid #ffd0d0; border-radius: 6px; white-space: nowrap;">
-                            <span style="font-size: 13px; color: #c62828;">📈 股票涨跌幅</span>
-                            <select id="stockChangeFilter" style="border: 1px solid #ddd; border-radius: 4px; padding: 2px 6px; font-size: 12px; cursor: pointer;">
-                                <option value="all">不限</option>
-                                <option value="up">涨 (>0%)</option>
-                                <option value="up1">涨>1%</option>
-                                <option value="up2">涨>2%</option>
-                                <option value="up3">涨>3%</option>
-                                <option value="up5">涨>5%</option>
-                                <option value="limit">涨停 (>9%)</option>
-                                <option value="down">跌 (<0%)</option>
-                                <option value="down3">跌>3%</option>
-                                <option value="down5">跌>5%</option>
-                            </select>
+                            <span style="font-size: 13px; color: #c62828;">📈 股票涨跌幅区间(%)</span>
+                            <div style="display:flex;align-items:center;gap:4px;">
+                                <input type="number" id="stockChangeMin" placeholder="最小" min="-20" max="20" step="0.1" value="" style="width:50px;border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px;">
+                                <span style="color:#888;">~</span>
+                                <input type="number" id="stockChangeMax" placeholder="最大" min="-20" max="20" step="0.1" value="" style="width:50px;border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px;">
+                            </div>
                         </label>
                         
-                        <!-- 债券涨跌幅筛选 -->
+                        <!-- 【新增】股票1分钟涨幅区间筛选 -->
+                        <label class="range-filter" style="display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #fff5f5; border: 1px solid #ffd0d0; border-radius: 6px; white-space: nowrap;">
+                            <span style="font-size: 13px; color: #c62828;">⏱️ 股票1分钟涨幅区间(%)</span>
+                            <div style="display:flex;align-items:center;gap:4px;">
+                                <input type="number" id="stockMin1ChangeMin" placeholder="最小" min="-10" max="10" step="0.1" value="" style="width:50px;border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px;">
+                                <span style="color:#888;">~</span>
+                                <input type="number" id="stockMin1ChangeMax" placeholder="最大" min="-10" max="10" step="0.1" value="" style="width:50px;border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px;">
+                            </div>
+                        </label>
+                        
+                        <!-- 【新增】股票1分钟金额前N筛选 -->
+                        <label class="range-filter" style="display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #fff5f5; border: 1px solid #ffd0d0; border-radius: 6px; white-space: nowrap;">
+                            <span style="font-size: 13px; color: #c62828;">💰 股票1分钟金额前N</span>
+                            <input type="number" id="stockMin1AmountTopN" placeholder="不限" min="0" step="1" value="" style="width:50px;border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px;">
+                        </label>
+                        
+                        <!-- 【修改】债券涨跌幅区间筛选 -->
                         <label class="range-filter" style="display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #f0f7ff; border: 1px solid #d0e3ff; border-radius: 6px; white-space: nowrap;">
-                            <span style="font-size: 13px; color: #1565C0;">📊 债券涨跌幅</span>
-                            <select id="bondChangeFilter" style="border: 1px solid #ddd; border-radius: 4px; padding: 2px 6px; font-size: 12px; cursor: pointer;">
-                                <option value="all">不限</option>
-                                <option value="up">涨 (>0%)</option>
-                                <option value="up1">涨>1%</option>
-                                <option value="up2">涨>2%</option>
-                                <option value="up3">涨>3%</option>
-                                <option value="up5">涨>5%</option>
-                                <option value="up10">涨>10%</option>
-                                <option value="down">跌 (<0%)</option>
-                                <option value="down3">跌>3%</option>
-                            </select>
+                            <span style="font-size: 13px; color: #1565C0;">📊 债券涨跌幅区间(%)</span>
+                            <div style="display:flex;align-items:center;gap:4px;">
+                                <input type="number" id="bondChangeMin" placeholder="最小" min="-20" max="20" step="0.1" value="" style="width:50px;border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px;">
+                                <span style="color:#888;">~</span>
+                                <input type="number" id="bondChangeMax" placeholder="最大" min="-20" max="20" step="0.1" value="" style="width:50px;border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px;">
+                            </div>
+                        </label>
+                        
+                        <!-- 【新增】债券1分钟涨幅区间筛选 -->
+                        <label class="range-filter" style="display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #f0f7ff; border: 1px solid #d0e3ff; border-radius: 6px; white-space: nowrap;">
+                            <span style="font-size: 13px; color: #1565C0;">⏱️ 债券1分钟涨幅区间(%)</span>
+                            <div style="display:flex;align-items:center;gap:4px;">
+                                <input type="number" id="bondMin1ChangeMin" placeholder="最小" min="-10" max="10" step="0.1" value="" style="width:50px;border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px;">
+                                <span style="color:#888;">~</span>
+                                <input type="number" id="bondMin1ChangeMax" placeholder="最大" min="-10" max="10" step="0.1" value="" style="width:50px;border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px;">
+                            </div>
+                        </label>
+                        
+                        <!-- 【新增】债券1分钟金额前N筛选 -->
+                        <label class="range-filter" style="display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #f0f7ff; border: 1px solid #d0e3ff; border-radius: 6px; white-space: nowrap;">
+                            <span style="font-size: 13px; color: #1565C0;">💰 债券1分钟金额前N</span>
+                            <input type="number" id="bondMin1AmountTopN" placeholder="不限" min="0" step="1" value="" style="width:50px;border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:12px;">
                         </label>
                     </div>
                     
@@ -916,26 +940,104 @@
             });
         }
         
-        // 股票涨跌幅筛选变化
-        if (stockChangeFilter) {
-            stockChangeFilter.addEventListener('change', function() {
+        // 【修改】股票涨跌幅区间筛选变化（使用新的 min/max 输入框）
+        const stockChangeMin = document.getElementById('stockChangeMin');
+        const stockChangeMax = document.getElementById('stockChangeMax');
+        if (stockChangeMin) {
+            stockChangeMin.addEventListener('input', function() {
                 if (selectedTags.length > 0 && resultsSection.style.display !== 'none') {
                     const lastData = window.lastQueryResult;
-                    if (lastData) {
-                        renderResults(lastData);
-                    }
+                    if (lastData) renderResults(lastData);
+                }
+            });
+        }
+        if (stockChangeMax) {
+            stockChangeMax.addEventListener('input', function() {
+                if (selectedTags.length > 0 && resultsSection.style.display !== 'none') {
+                    const lastData = window.lastQueryResult;
+                    if (lastData) renderResults(lastData);
                 }
             });
         }
         
-        // 债券涨跌幅筛选变化
-        if (bondChangeFilter) {
-            bondChangeFilter.addEventListener('change', function() {
+        // 【修改】债券涨跌幅区间筛选变化（使用新的 min/max 输入框）
+        const bondChangeMin = document.getElementById('bondChangeMin');
+        const bondChangeMax = document.getElementById('bondChangeMax');
+        if (bondChangeMin) {
+            bondChangeMin.addEventListener('input', function() {
                 if (selectedTags.length > 0 && resultsSection.style.display !== 'none') {
                     const lastData = window.lastQueryResult;
-                    if (lastData) {
-                        renderResults(lastData);
-                    }
+                    if (lastData) renderResults(lastData);
+                }
+            });
+        }
+        if (bondChangeMax) {
+            bondChangeMax.addEventListener('input', function() {
+                if (selectedTags.length > 0 && resultsSection.style.display !== 'none') {
+                    const lastData = window.lastQueryResult;
+                    if (lastData) renderResults(lastData);
+                }
+            });
+        }
+        
+        // 【新增】股票1分钟涨幅区间筛选变化
+        const stockMin1ChangeMin = document.getElementById('stockMin1ChangeMin');
+        const stockMin1ChangeMax = document.getElementById('stockMin1ChangeMax');
+        if (stockMin1ChangeMin) {
+            stockMin1ChangeMin.addEventListener('input', function() {
+                if (selectedTags.length > 0 && resultsSection.style.display !== 'none') {
+                    const lastData = window.lastQueryResult;
+                    if (lastData) renderResults(lastData);
+                }
+            });
+        }
+        if (stockMin1ChangeMax) {
+            stockMin1ChangeMax.addEventListener('input', function() {
+                if (selectedTags.length > 0 && resultsSection.style.display !== 'none') {
+                    const lastData = window.lastQueryResult;
+                    if (lastData) renderResults(lastData);
+                }
+            });
+        }
+        
+        // 【新增】股票1分钟金额前N筛选变化
+        const stockMin1AmountTopN = document.getElementById('stockMin1AmountTopN');
+        if (stockMin1AmountTopN) {
+            stockMin1AmountTopN.addEventListener('input', function() {
+                if (selectedTags.length > 0 && resultsSection.style.display !== 'none') {
+                    const lastData = window.lastQueryResult;
+                    if (lastData) renderResults(lastData);
+                }
+            });
+        }
+        
+        // 【新增】债券1分钟涨幅区间筛选变化
+        const bondMin1ChangeMin = document.getElementById('bondMin1ChangeMin');
+        const bondMin1ChangeMax = document.getElementById('bondMin1ChangeMax');
+        if (bondMin1ChangeMin) {
+            bondMin1ChangeMin.addEventListener('input', function() {
+                if (selectedTags.length > 0 && resultsSection.style.display !== 'none') {
+                    const lastData = window.lastQueryResult;
+                    if (lastData) renderResults(lastData);
+                }
+            });
+        }
+        if (bondMin1ChangeMax) {
+            bondMin1ChangeMax.addEventListener('input', function() {
+                if (selectedTags.length > 0 && resultsSection.style.display !== 'none') {
+                    const lastData = window.lastQueryResult;
+                    if (lastData) renderResults(lastData);
+                }
+            });
+        }
+        
+        // 【新增】债券1分钟金额前N筛选变化
+        const bondMin1AmountTopN = document.getElementById('bondMin1AmountTopN');
+        if (bondMin1AmountTopN) {
+            bondMin1AmountTopN.addEventListener('input', function() {
+                if (selectedTags.length > 0 && resultsSection.style.display !== 'none') {
+                    const lastData = window.lastQueryResult;
+                    if (lastData) renderResults(lastData);
                 }
             });
         }
@@ -1091,8 +1193,21 @@
             // 确定使用哪个面板的筛选器
             const isZtbPanel = !!targetContentId;
             const panelBondFilter = isZtbPanel ? document.getElementById('ztbBondFilter') : bondFilter;
-            const panelStockChangeFilter = isZtbPanel ? document.getElementById('ztbStockChangeFilter') : stockChangeFilter;
-            const panelBondChangeFilter = isZtbPanel ? document.getElementById('ztbBondChangeFilter') : bondChangeFilter;
+            // 【修改】股债交集回溯使用新的区间输入框，涨停面板保持原有下拉框
+            const panelStockChangeMin = isZtbPanel ? null : document.getElementById('stockChangeMin');
+            const panelStockChangeMax = isZtbPanel ? null : document.getElementById('stockChangeMax');
+            const panelBondChangeMin = isZtbPanel ? null : document.getElementById('bondChangeMin');
+            const panelBondChangeMax = isZtbPanel ? null : document.getElementById('bondChangeMax');
+            // 【新增】1分钟涨幅区间和1分钟金额前N筛选器
+            const panelStockMin1ChangeMin = isZtbPanel ? null : document.getElementById('stockMin1ChangeMin');
+            const panelStockMin1ChangeMax = isZtbPanel ? null : document.getElementById('stockMin1ChangeMax');
+            const panelStockMin1AmountTopN = isZtbPanel ? null : document.getElementById('stockMin1AmountTopN');
+            const panelBondMin1ChangeMin = isZtbPanel ? null : document.getElementById('bondMin1ChangeMin');
+            const panelBondMin1ChangeMax = isZtbPanel ? null : document.getElementById('bondMin1ChangeMax');
+            const panelBondMin1AmountTopN = isZtbPanel ? null : document.getElementById('bondMin1AmountTopN');
+            // 涨停面板仍使用旧的下拉框
+            const panelStockChangeFilter = isZtbPanel ? document.getElementById('ztbStockChangeFilter') : null;
+            const panelBondChangeFilter = isZtbPanel ? document.getElementById('ztbBondChangeFilter') : null;
             
             // 如果有错误消息，显示提示
             if (message) {
@@ -1125,55 +1240,179 @@
                 withBondCount = totalStocks;
             }
             
-            // 股票涨跌幅筛选
-            const stockFilterVal = panelStockChangeFilter ? panelStockChangeFilter.value : 'all';
-            if (stockFilterVal !== 'all') {
-                filteredGroups = filteredGroups.map(group => ({
-                    ...group,
-                    stocks: group.stocks.filter(stock => {
-                        const changePct = parseFloat(stock.change_pct) || 0;
-                        if (stockFilterVal === 'up' && changePct <= 0) return false;
-                        if (stockFilterVal === 'up1' && changePct <= 1) return false;
-                        if (stockFilterVal === 'up2' && changePct <= 2) return false;
-                        if (stockFilterVal === 'up3' && changePct <= 3) return false;
-                        if (stockFilterVal === 'up5' && changePct <= 5) return false;
-                        if (stockFilterVal === 'limit' && changePct <= 9) return false;
-                        if (stockFilterVal === 'down' && changePct >= 0) return false;
-                        if (stockFilterVal === 'down3' && changePct >= -3) return false;
-                        if (stockFilterVal === 'down5' && changePct >= -5) return false;
-                        return true;
-                    })
-                })).filter(group => group.stocks.length > 0);
-                
-                totalStocks = filteredGroups.reduce((sum, g) => sum + g.stocks.length, 0);
-                // 重新计算有债券的数量（基于当前筛选后的结果）
-                withBondCount = filteredGroups.reduce((sum, g) => sum + g.stocks.filter(s => s.bond_code && s.bond_code !== '-').length, 0);
+            // 【修改】股票涨跌幅区间筛选（股债交集回溯使用区间输入框）
+            if (!isZtbPanel) {
+                // 股债交集回溯：使用区间输入框
+                const stockMin = panelStockChangeMin ? (parseFloat(panelStockChangeMin.value) || null) : null;
+                const stockMax = panelStockChangeMax ? (parseFloat(panelStockChangeMax.value) || null) : null;
+                if (stockMin !== null || stockMax !== null) {
+                    filteredGroups = filteredGroups.map(group => ({
+                        ...group,
+                        stocks: group.stocks.filter(stock => {
+                            const changePct = parseFloat(stock.change_pct) || 0;
+                            if (stockMin !== null && changePct < stockMin) return false;
+                            if (stockMax !== null && changePct > stockMax) return false;
+                            return true;
+                        })
+                    })).filter(group => group.stocks.length > 0);
+                    
+                    totalStocks = filteredGroups.reduce((sum, g) => sum + g.stocks.length, 0);
+                    withBondCount = filteredGroups.reduce((sum, g) => sum + g.stocks.filter(s => s.bond_code && s.bond_code !== '-').length, 0);
+                }
+            } else {
+                // 涨停面板：保持原有下拉框逻辑
+                const stockFilterVal = panelStockChangeFilter ? panelStockChangeFilter.value : 'all';
+                if (stockFilterVal !== 'all') {
+                    filteredGroups = filteredGroups.map(group => ({
+                        ...group,
+                        stocks: group.stocks.filter(stock => {
+                            const changePct = parseFloat(stock.change_pct) || 0;
+                            if (stockFilterVal === 'up' && changePct <= 0) return false;
+                            if (stockFilterVal === 'up1' && changePct <= 1) return false;
+                            if (stockFilterVal === 'up2' && changePct <= 2) return false;
+                            if (stockFilterVal === 'up3' && changePct <= 3) return false;
+                            if (stockFilterVal === 'up5' && changePct <= 5) return false;
+                            if (stockFilterVal === 'limit' && changePct <= 9) return false;
+                            if (stockFilterVal === 'down' && changePct >= 0) return false;
+                            if (stockFilterVal === 'down3' && changePct >= -3) return false;
+                            if (stockFilterVal === 'down5' && changePct >= -5) return false;
+                            return true;
+                        })
+                    })).filter(group => group.stocks.length > 0);
+                    
+                    totalStocks = filteredGroups.reduce((sum, g) => sum + g.stocks.length, 0);
+                    withBondCount = filteredGroups.reduce((sum, g) => sum + g.stocks.filter(s => s.bond_code && s.bond_code !== '-').length, 0);
+                }
             }
             
-            // 债券涨跌幅筛选
-            const bondFilterVal = panelBondChangeFilter ? panelBondChangeFilter.value : 'all';
-            if (bondFilterVal !== 'all') {
-                filteredGroups = filteredGroups.map(group => ({
-                    ...group,
-                    stocks: group.stocks.filter(stock => {
-                        // 无债券的直接过滤
-                        if (!stock.bond_code || stock.bond_code === '-') return false;
-                        const bondPct = parseFloat(stock.bond_change_pct) || 0;
-                        if (bondFilterVal === 'up' && bondPct <= 0) return false;
-                        if (bondFilterVal === 'up1' && bondPct <= 1) return false;
-                        if (bondFilterVal === 'up2' && bondPct <= 2) return false;
-                        if (bondFilterVal === 'up3' && bondPct <= 3) return false;
-                        if (bondFilterVal === 'up5' && bondPct <= 5) return false;
-                        if (bondFilterVal === 'up10' && bondPct <= 10) return false;
-                        if (bondFilterVal === 'down' && bondPct >= 0) return false;
-                        if (bondFilterVal === 'down3' && bondPct >= -3) return false;
-                        return true;
-                    })
-                })).filter(group => group.stocks.length > 0);
-                
-                totalStocks = filteredGroups.reduce((sum, g) => sum + g.stocks.length, 0);
-                // 债券涨跌幅筛选后，所有显示的股票都有债券
-                withBondCount = totalStocks;
+            // 【新增】股票1分钟涨幅区间筛选（股债交集回溯）
+            if (!isZtbPanel) {
+                const stockMin1Min = panelStockMin1ChangeMin ? (parseFloat(panelStockMin1ChangeMin.value) || null) : null;
+                const stockMin1Max = panelStockMin1ChangeMax ? (parseFloat(panelStockMin1ChangeMax.value) || null) : null;
+                if (stockMin1Min !== null || stockMin1Max !== null) {
+                    filteredGroups = filteredGroups.map(group => ({
+                        ...group,
+                        stocks: group.stocks.filter(stock => {
+                            const min1ChangePct = parseFloat(stock.min1_change_pct) || 0;
+                            if (stockMin1Min !== null && min1ChangePct < stockMin1Min) return false;
+                            if (stockMin1Max !== null && min1ChangePct > stockMin1Max) return false;
+                            return true;
+                        })
+                    })).filter(group => group.stocks.length > 0);
+                    
+                    totalStocks = filteredGroups.reduce((sum, g) => sum + g.stocks.length, 0);
+                    withBondCount = filteredGroups.reduce((sum, g) => sum + g.stocks.filter(s => s.bond_code && s.bond_code !== '-').length, 0);
+                }
+            }
+            
+            // 【新增】股票1分钟金额前N筛选（股债交集回溯）
+            if (!isZtbPanel) {
+                const stockMin1AmountN = panelStockMin1AmountTopN ? (parseInt(panelStockMin1AmountTopN.value) || 0) : 0;
+                if (stockMin1AmountN > 0) {
+                    // 收集所有股票的1分钟金额，排序后取前N
+                    const allStocks = filteredGroups.flatMap(g => g.stocks);
+                    const sortedByMin1Amount = [...allStocks].sort((a, b) => (parseFloat(b.min1_amount) || 0) - (parseFloat(a.min1_amount) || 0));
+                    const topNStockCodes = new Set(sortedByMin1Amount.slice(0, stockMin1AmountN).map(s => s.code));
+                    
+                    filteredGroups = filteredGroups.map(group => ({
+                        ...group,
+                        stocks: group.stocks.filter(stock => topNStockCodes.has(stock.code))
+                    })).filter(group => group.stocks.length > 0);
+                    
+                    totalStocks = filteredGroups.reduce((sum, g) => sum + g.stocks.length, 0);
+                    withBondCount = filteredGroups.reduce((sum, g) => sum + g.stocks.filter(s => s.bond_code && s.bond_code !== '-').length, 0);
+                }
+            }
+            
+            // 【修改】债券涨跌幅区间筛选（股债交集回溯使用区间输入框）
+            if (!isZtbPanel) {
+                // 股债交集回溯：使用区间输入框
+                const bondMin = panelBondChangeMin ? (parseFloat(panelBondChangeMin.value) || null) : null;
+                const bondMax = panelBondChangeMax ? (parseFloat(panelBondChangeMax.value) || null) : null;
+                if (bondMin !== null || bondMax !== null) {
+                    filteredGroups = filteredGroups.map(group => ({
+                        ...group,
+                        stocks: group.stocks.filter(stock => {
+                            // 无债券的直接过滤
+                            if (!stock.bond_code || stock.bond_code === '-') return false;
+                            const bondPct = parseFloat(stock.bond_change_pct) || 0;
+                            if (bondMin !== null && bondPct < bondMin) return false;
+                            if (bondMax !== null && bondPct > bondMax) return false;
+                            return true;
+                        })
+                    })).filter(group => group.stocks.length > 0);
+                    
+                    totalStocks = filteredGroups.reduce((sum, g) => sum + g.stocks.length, 0);
+                    // 债券涨跌幅筛选后，所有显示的股票都有债券
+                    withBondCount = totalStocks;
+                }
+            } else {
+                // 涨停面板：保持原有下拉框逻辑
+                const bondFilterVal = panelBondChangeFilter ? panelBondChangeFilter.value : 'all';
+                if (bondFilterVal !== 'all') {
+                    filteredGroups = filteredGroups.map(group => ({
+                        ...group,
+                        stocks: group.stocks.filter(stock => {
+                            // 无债券的直接过滤
+                            if (!stock.bond_code || stock.bond_code === '-') return false;
+                            const bondPct = parseFloat(stock.bond_change_pct) || 0;
+                            if (bondFilterVal === 'up' && bondPct <= 0) return false;
+                            if (bondFilterVal === 'up1' && bondPct <= 1) return false;
+                            if (bondFilterVal === 'up2' && bondPct <= 2) return false;
+                            if (bondFilterVal === 'up3' && bondPct <= 3) return false;
+                            if (bondFilterVal === 'up5' && bondPct <= 5) return false;
+                            if (bondFilterVal === 'up10' && bondPct <= 10) return false;
+                            if (bondFilterVal === 'down' && bondPct >= 0) return false;
+                            if (bondFilterVal === 'down3' && bondPct >= -3) return false;
+                            return true;
+                        })
+                    })).filter(group => group.stocks.length > 0);
+                    
+                    totalStocks = filteredGroups.reduce((sum, g) => sum + g.stocks.length, 0);
+                    // 债券涨跌幅筛选后，所有显示的股票都有债券
+                    withBondCount = totalStocks;
+                }
+            }
+            
+            // 【新增】债券1分钟涨幅区间筛选（股债交集回溯）
+            if (!isZtbPanel) {
+                const bondMin1Min = panelBondMin1ChangeMin ? (parseFloat(panelBondMin1ChangeMin.value) || null) : null;
+                const bondMin1Max = panelBondMin1ChangeMax ? (parseFloat(panelBondMin1ChangeMax.value) || null) : null;
+                if (bondMin1Min !== null || bondMin1Max !== null) {
+                    filteredGroups = filteredGroups.map(group => ({
+                        ...group,
+                        stocks: group.stocks.filter(stock => {
+                            // 无债券的直接过滤
+                            if (!stock.bond_code || stock.bond_code === '-') return false;
+                            const bondMin1ChangePct = parseFloat(stock.bond_min1_change_pct) || 0;
+                            if (bondMin1Min !== null && bondMin1ChangePct < bondMin1Min) return false;
+                            if (bondMin1Max !== null && bondMin1ChangePct > bondMin1Max) return false;
+                            return true;
+                        })
+                    })).filter(group => group.stocks.length > 0);
+                    
+                    totalStocks = filteredGroups.reduce((sum, g) => sum + g.stocks.length, 0);
+                    withBondCount = totalStocks;
+                }
+            }
+            
+            // 【新增】债券1分钟金额前N筛选（股债交集回溯）
+            if (!isZtbPanel) {
+                const bondMin1AmountN = panelBondMin1AmountTopN ? (parseInt(panelBondMin1AmountTopN.value) || 0) : 0;
+                if (bondMin1AmountN > 0) {
+                    // 收集所有有债券的股票的债券1分钟金额，排序后取前N
+                    const allStocksWithBond = filteredGroups.flatMap(g => g.stocks).filter(s => s.bond_code && s.bond_code !== '-');
+                    const sortedByBondMin1Amount = [...allStocksWithBond].sort((a, b) => (parseFloat(b.bond_min1_amount) || 0) - (parseFloat(a.bond_min1_amount) || 0));
+                    const topNBondCodes = new Set(sortedByBondMin1Amount.slice(0, bondMin1AmountN).map(s => s.bond_code));
+                    
+                    filteredGroups = filteredGroups.map(group => ({
+                        ...group,
+                        stocks: group.stocks.filter(stock => topNBondCodes.has(stock.bond_code))
+                    })).filter(group => group.stocks.length > 0);
+                    
+                    totalStocks = filteredGroups.reduce((sum, g) => sum + g.stocks.length, 0);
+                    withBondCount = totalStocks;
+                }
             }
             
             // 更新摘要

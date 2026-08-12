@@ -200,7 +200,77 @@ class BondTickCache:
         except Exception as e:
             self._on_fail(e)
             return []
+
+    def get_all_batch(self, bond_codes: List[str], date: str = None,
+                      since: Dict[str, str] = None) -> Dict[str, List[Dict]]:
+        """批量获取多只债券的全天分时数据（单次 pipeline 往返，高效）。
+
+        用于"债券榜单批量分时图弹窗"扩展功能。纯新增，不影响 get_all 等既有方法。
+
+        Args:
+            bond_codes: 债券代码列表
+            date: 日期 YYYYMMDD，默认今天
+            since: 可选增量游标 {bond_code: last_time}，只返回 time > last_time 的新增 tick
+
+        Returns:
+            {bond_code: [tick, ...]}，每个 tick 含 time/price/change_pct 等字段，按 time 升序；
+            无数据的 code 返回空列表。Redis 不可用时返回全部空列表。
+        """
+        result: Dict[str, List[Dict]] = {code: [] for code in bond_codes}
+        if not bond_codes:
+            return result
+        r = self._redis()
+        if not r:
+            return result
+        try:
+            date = date or self._today()
+            since = since or {}
+            pipe = r.pipeline()
+            for code in bond_codes:
+                pipe.hgetall(f"bond:tick:{code}:{date}")
+            responses = pipe.execute()  # 一次网络往返拿全部
+
+            for code, data in zip(bond_codes, responses):
+                if not data:
+                    continue
+                cursor = since.get(code)
+                ticks = []
+                for t, v in data.items():
+                    t_str = t.decode() if isinstance(t, bytes) else t
+                    if cursor and t_str <= cursor:
+                        continue  # 增量：跳过已获取的旧点
+                    tick = json.loads(v)
+                    tick['time'] = t_str
+                    ticks.append(tick)
+                ticks.sort(key=lambda x: x['time'])
+                result[code] = ticks
+
+            self._on_success()
+            return result
+        except Exception as e:
+            self._on_fail(e)
+            return {code: [] for code in bond_codes}
     
+    def exists_batch(self, bond_codes: List[str], date: str = None) -> List[str]:
+        """批量检查多只债券在 Redis 中是否存在 key（pipeline 一次往返）。
+
+        返回实际存在的债券代码列表（用于区分"Redis 无此券"vs"有券但无新 tick"）。
+        """
+        if not bond_codes:
+            return []
+        r = self._redis()
+        if not r:
+            return []
+        try:
+            date = date or self._today()
+            pipe = r.pipeline()
+            for code in bond_codes:
+                pipe.exists(f"bond:tick:{code}:{date}")
+            results = pipe.execute()
+            return [code for code, exists in zip(bond_codes, results) if exists]
+        except Exception:
+            return []
+
     def exists(self, bond_code: str, date: str = None) -> bool:
         """检查是否存在"""
         r = self._redis()

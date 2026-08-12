@@ -77,8 +77,18 @@ def preload_sssj(engine, date: str, asset_type: str, start_time: str = None,
     if asset_type == 'stock':
         table = f"monitor_gp_sssj_{date}"
         code_col = 'stock_code'
+        # 基础字段
         field_cols = ['change_pct', 'main_net_amount']
         select_cols = "stock_code, time, change_pct, main_net_amount"
+        # 【新增】探测表结构，若含1分钟字段则一并查询（与债券保持一致）
+        try:
+            existing_cols = {c['name'] for c in inspect(engine).get_columns(table)}
+            extra = [c for c in ('min1_change_pct', 'min1_amount') if c in existing_cols]
+            if extra:
+                field_cols = field_cols + extra
+                select_cols = select_cols + ', ' + ', '.join(extra)
+        except Exception as e:
+            logger.warning(f"[预加载] 探测 {table} 字段失败(按基础字段处理): {e}")
     else:
         table = f"monitor_zq_sssj_{date}"
         code_col = 'bond_code'

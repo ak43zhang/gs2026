@@ -56,30 +56,67 @@
                     </div>
                 </div>
 
+                <!-- 【新增】同步监控条件按钮 -->
+                <div class="panel-section" style="background: #e8f5e9; border: 1px solid #4caf50; border-radius: 8px; padding: 15px; margin: 15px 0;">
+                    <h3 style="color: #2e7d32;">🔄 快速配置</h3>
+                    <p style="font-size: 13px; color: #555; margin: 8px 0;">一键同步数据监控页面的过滤条件</p>
+                    <button id="syncMonitorBtn" class="btn btn-success" style="background: #4caf50; border-color: #4caf50;">
+                        🔄 同步监控条件
+                    </button>
+                    <span id="syncStatus" style="margin-left: 10px; font-size: 13px; color: #666;"></span>
+                </div>
+
                 <div class="panel-row">
                     <!-- 股票过滤配置 -->
                     <div class="panel-section">
                         <h3>📈 股票过滤配置</h3>
-                        <div class="filter-group">
+                        
+                        <!-- 大盘条件 -->
+                        <div class="filter-group" style="background: #fff3e0; padding: 10px; border-radius: 4px; margin-bottom: 10px;">
+                            <label class="filter-label" style="color: #e65100; font-weight: bold;">📊 大盘条件</label>
                             <label class="filter-label">
-                                <input type="checkbox" id="stockBondFilter"> 仅显示有转债的股票
+                                <input type="checkbox" id="stockMarketTickDiffFilter"> 启用股票大盘Tick差过滤（tick_diff&lt;0时屏蔽全部）
                             </label>
+                        </div>
+                        <hr style="border: none; border-top: 2px solid #ddd; margin: 15px 0;">
+                        
+                        <!-- 板块条件 -->
+                        <div class="filter-group">
+                            <label class="filter-label" style="color: #1565c0; font-weight: bold;">🏭 板块条件</label>
                         </div>
                         <div class="filter-group">
                             <label class="filter-label">仅行业次数前N</label>
-                            <select id="stockTopNIndustry" class="form-select">
-                                <option value="0">全部</option>
-                                <option value="5">前5</option>
-                                <option value="10">前10</option>
-                            </select>
+                            <div style="display:flex;gap:6px;">
+                                <select id="stockTopNIndustry" class="form-select">
+                                    <option value="0">全部</option>
+                                    <option value="5">前5</option>
+                                    <option value="10">前10</option>
+                                </select>
+                                <select id="stockTopNIndustryMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                                    <option value="ranking">排行</option>
+                                    <option value="predicate">谓词</option>
+                                </select>
+                            </div>
                         </div>
                         <div class="filter-group">
                             <label class="filter-label">仅行业涨幅前N</label>
-                            <select id="stockTopNIndustryPct" class="form-select">
-                                <option value="0">全部</option>
-                                <option value="5">前5</option>
-                                <option value="10">前10</option>
-                            </select>
+                            <div style="display:flex;gap:6px;">
+                                <select id="stockTopNIndustryPct" class="form-select">
+                                    <option value="0">全部</option>
+                                    <option value="5">前5</option>
+                                    <option value="10">前10</option>
+                                </select>
+                                <select id="stockTopNIndustryPctMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                                    <option value="ranking">排行</option>
+                                    <option value="predicate">谓词</option>
+                                </select>
+                            </div>
+                        </div>
+                        <hr style="border: none; border-top: 2px solid #ddd; margin: 15px 0;">
+                        
+                        <!-- 个股条件 -->
+                        <div class="filter-group">
+                            <label class="filter-label" style="color: #2e7d32; font-weight: bold;">📈 个股条件</label>
                         </div>
                         <div class="filter-group">
                             <label class="filter-label">仅前区间次数</label>
@@ -112,11 +149,39 @@
                             </div>
                         </div>
                         <div class="filter-group">
-                            <label class="filter-label">涨跌幅 &gt; (%)</label>
-                            <div style="display:flex;gap:6px;">
+                            <label class="filter-label">涨跌幅区间 (%)</label>
+                            <div style="display:flex;gap:6px;align-items:center;">
                                 <input type="number" id="stockChangeMin" class="form-select"
-                                       value="0" min="0" step="0.1" placeholder="0=不限">
-                                <select id="stockChangeMinMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                                       value="" min="-20" max="20" step="0.1" placeholder="最小">
+                                <span>~</span>
+                                <input type="number" id="stockChangeMax" class="form-select"
+                                       value="" min="-20" max="20" step="0.1" placeholder="最大">
+                                <select id="stockChangeRangeMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                                    <option value="ranking">排行</option>
+                                    <option value="predicate">谓词</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">1分钟涨幅区间 (%)</label>
+                            <div style="display:flex;gap:6px;align-items:center;">
+                                <input type="number" id="stockMin1ChangeMin" class="form-select"
+                                       value="" min="-10" max="10" step="0.1" placeholder="最小">
+                                <span>~</span>
+                                <input type="number" id="stockMin1ChangeMax" class="form-select"
+                                       value="" min="-10" max="10" step="0.1" placeholder="最大">
+                                <select id="stockMin1ChangeRangeMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                                    <option value="ranking">排行</option>
+                                    <option value="predicate">谓词</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">仅1分钟金额前N</label>
+                            <div style="display:flex;gap:6px;">
+                                <input type="number" id="stockMin1AmountTopN" class="form-select"
+                                       value="0" min="0" step="1" placeholder="0=不限">
+                                <select id="stockMin1AmountTopNMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
                                     <option value="ranking">排行</option>
                                     <option value="predicate">谓词</option>
                                 </select>
@@ -127,18 +192,59 @@
                     <!-- 债券过滤配置 -->
                     <div class="panel-section">
                         <h3>📊 债券过滤配置</h3>
+                        
+                        <!-- 大盘条件 -->
+                        <div class="filter-group" style="background: #fff3e0; padding: 10px; border-radius: 4px; margin-bottom: 10px;">
+                            <label class="filter-label" style="color: #e65100; font-weight: bold;">📊 大盘条件</label>
+                            <label class="filter-label">
+                                <input type="checkbox" id="bondMarketTickDiffFilter"> 启用债券大盘Tick差过滤（tick_diff&lt;0时屏蔽全部）
+                            </label>
+                        </div>
+                        <hr style="border: none; border-top: 2px solid #ddd; margin: 15px 0;">
+                        
+                        <!-- 板块条件 -->
+                        <div class="filter-group">
+                            <label class="filter-label" style="color: #1565c0; font-weight: bold;">🏭 板块条件</label>
+                        </div>
+                        <!-- 【修改】债券仅行业次数前N - 改为select类型，与股票一致 -->
+                        <div class="filter-group">
+                            <label class="filter-label">仅行业次数前N</label>
+                            <div style="display:flex;gap:6px;">
+                                <select id="bondTopNIndustry" class="form-select">
+                                    <option value="0">全部</option>
+                                    <option value="5">前5</option>
+                                    <option value="10">前10</option>
+                                </select>
+                                <select id="bondTopNIndustryMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                                    <option value="ranking">排行</option>
+                                    <option value="predicate">谓词</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">仅行业涨幅前N</label>
+                            <div style="display:flex;gap:6px;">
+                                <select id="bondTopNIndustryPct" class="form-select">
+                                    <option value="0">全部</option>
+                                    <option value="5">前5</option>
+                                    <option value="10">前10</option>
+                                </select>
+                                <select id="bondTopNIndustryPctMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                                    <option value="ranking">排行</option>
+                                    <option value="predicate">谓词</option>
+                                </select>
+                            </div>
+                        </div>
+                        <hr style="border: none; border-top: 2px solid #ddd; margin: 15px 0;">
+                        
+                        <!-- 个股条件 -->
+                        <div class="filter-group">
+                            <label class="filter-label" style="color: #2e7d32; font-weight: bold;">📈 个股条件</label>
+                        </div>
                         <div class="filter-group">
                             <label class="filter-label">
                                 <input type="checkbox" id="bondGreenFilter"> 隐藏绿名单
                             </label>
-                        </div>
-                        <div class="filter-group">
-                            <label class="filter-label">仅行业涨幅前N</label>
-                            <select id="bondTopNIndustryPct" class="form-select">
-                                <option value="0">全部</option>
-                                <option value="5">前5</option>
-                                <option value="10">前10</option>
-                            </select>
                         </div>
                         <div class="filter-group">
                             <label class="filter-label">仅前N金额</label>
@@ -198,22 +304,28 @@
                             </div>
                         </div>
                         <div class="filter-group">
-                            <label class="filter-label">1分钟涨幅 &gt; (%)</label>
-                            <div style="display:flex;gap:6px;">
+                            <label class="filter-label">1分钟涨幅区间 (%)</label>
+                            <div style="display:flex;gap:6px;align-items:center;">
                                 <input type="number" id="bondMin1ChangeMin" class="form-select"
-                                       value="0" min="0" step="0.1" placeholder="0=不限">
-                                <select id="bondMin1ChangeMinMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                                       value="" min="-10" max="10" step="0.1" placeholder="最小">
+                                <span>~</span>
+                                <input type="number" id="bondMin1ChangeMax" class="form-select"
+                                       value="" min="-10" max="10" step="0.1" placeholder="最大">
+                                <select id="bondMin1ChangeRangeMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
                                     <option value="ranking">排行</option>
                                     <option value="predicate">谓词</option>
                                 </select>
                             </div>
                         </div>
                         <div class="filter-group">
-                            <label class="filter-label">涨跌幅 &gt; (%)</label>
-                            <div style="display:flex;gap:6px;">
+                            <label class="filter-label">涨跌幅区间 (%)</label>
+                            <div style="display:flex;gap:6px;align-items:center;">
                                 <input type="number" id="bondChangeMin" class="form-select"
-                                       value="0" min="0" step="0.1" placeholder="0=不限">
-                                <select id="bondChangeMinMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                                       value="" min="-20" max="20" step="0.1" placeholder="最小">
+                                <span>~</span>
+                                <input type="number" id="bondChangeMax" class="form-select"
+                                       value="" min="-20" max="20" step="0.1" placeholder="最大">
+                                <select id="bondChangeRangeMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
                                     <option value="ranking">排行</option>
                                     <option value="predicate">谓词</option>
                                 </select>
@@ -292,7 +404,7 @@
         </div>
     </main>
 
-    <script src="{{ url_for('static', filename='js/backtrace.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/backtrace.js') }}?v=20250812"></script>
     </div>
 </body>
 </html>

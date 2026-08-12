@@ -19,6 +19,8 @@ from .filters import (
     TopNMin1AmountFilter,
     Min1ChangeGtFilter,
     ChangeGtFilter,
+    ChangeRangeFilter,          # 【新增】涨跌幅区间
+    Min1ChangeRangeFilter,      # 【新增】1分钟涨幅区间
 )
 
 
@@ -47,11 +49,55 @@ class UnifiedPipeline:
     2. 排名型过滤器基于S计算，取交集
     """
     
-    def __init__(self, config: FilterConfig):
+    def __init__(self, config: FilterConfig, date: str = None):
         self.config = config
+        self.date = date
         self.stock_pipeline = self._build_stock_pipeline()
         self.bond_pipeline = self._build_bond_pipeline()
         self._performance_stats = []
+    
+    def _get_market_tick_diff(self, asset_type: str) -> Optional[float]:
+        """
+        获取大盘Tick差
+        
+        Args:
+            asset_type: 'stock' 或 'bond'
+        
+        Returns:
+            tick_diff 值，如果查询失败返回 None
+        """
+        try:
+            from ...common.utils import get_shared_engine
+            from sqlalchemy import text
+            
+            engine = get_shared_engine()
+            if engine is None:
+                return None
+            
+            # 确定表名（移除横线，统一为YYYYMMDD格式）
+            date_clean = self.date.replace('-', '')
+            if asset_type == 'stock':
+                table_name = f"monitor_gp_apqd_{date_clean}"
+            else:
+                table_name = f"monitor_zq_apqd_{date_clean}"
+            
+            # 查询最新的 tick_diff
+            sql = text(f"""
+                SELECT tick_diff FROM {table_name}
+                ORDER BY tick_time DESC
+                LIMIT 1
+            """)
+            
+            with engine.connect() as conn:
+                result = conn.execute(sql).fetchone()
+                if result:
+                    return float(result[0])
+        except Exception as e:
+            # 查询失败，记录日志但不阻断流程
+            import logging
+            logging.getLogger(__name__).warning(f"查询大盘tick_diff失败: {e}")
+        
+        return None
     
     def _build_stock_pipeline(self) -> List[Filter]:
         """构建股票过滤管道"""
@@ -84,14 +130,28 @@ class UnifiedPipeline:
                 self.config.stock_topn_count,
                 self.config.stock_topn_count_mode))
         
-        # 涨跌幅 > N（支持 ranking/predicate 双模式）
-        if self.config.stock_change_min > 0:
+        # 【修改】涨跌幅区间（支持 ranking/predicate 双模式）
+        # 优先使用区间，兼容旧版单值
+        if self.config.stock_change_min is not None or self.config.stock_change_max is not None:
+            filters.append(ChangeRangeFilter(
+                self.config.stock_change_min,
+                self.config.stock_change_max,
+                self.config.stock_change_range_mode,
+                'change_pct'))
+        elif self.config.stock_change_min is not None and self.config.stock_change_min > 0:
+            # 兼容旧版
             filters.append(ChangeGtFilter(
                 self.config.stock_change_min,
                 self.config.stock_change_min_mode))
         
-        # 1分钟涨幅 > N（复用债券 Min1ChangeGtFilter，读 min1_change_pct）
-        if self.config.stock_min1_change_min > 0:
+        # 【修改】1分钟涨幅区间（支持 ranking/predicate 双模式）
+        if self.config.stock_min1_change_min is not None or self.config.stock_min1_change_max is not None:
+            filters.append(Min1ChangeRangeFilter(
+                self.config.stock_min1_change_min,
+                self.config.stock_min1_change_max,
+                self.config.stock_min1_change_range_mode))
+        elif self.config.stock_min1_change_min is not None and self.config.stock_min1_change_min > 0:
+            # 兼容旧版
             filters.append(Min1ChangeGtFilter(
                 self.config.stock_min1_change_min,
                 self.config.stock_min1_change_min_mode))
@@ -115,19 +175,32 @@ class UnifiedPipeline:
         if self.config.bond_green_list:
             filters.append(GreenListFilter(True))
         
-        # 1分钟涨幅 > N（支持 ranking/predicate 双模式）
-        if self.config.bond_min1_change_min > 0:
+        # 【修改】1分钟涨幅区间（支持 ranking/predicate 双模式）
+        if self.config.bond_min1_change_min is not None or self.config.bond_min1_change_max is not None:
+            filters.append(Min1ChangeRangeFilter(
+                self.config.bond_min1_change_min,
+                self.config.bond_min1_change_max,
+                self.config.bond_min1_change_range_mode))
+        elif self.config.bond_min1_change_min is not None and self.config.bond_min1_change_min > 0:
+            # 兼容旧版
             filters.append(Min1ChangeGtFilter(
                 self.config.bond_min1_change_min,
                 self.config.bond_min1_change_min_mode))
         
-        # 涨跌幅 > N（支持 ranking/predicate 双模式）
-        if self.config.bond_change_min > 0:
+        # 【修改】涨跌幅区间（支持 ranking/predicate 双模式）
+        if self.config.bond_change_min is not None or self.config.bond_change_max is not None:
+            filters.append(ChangeRangeFilter(
+                self.config.bond_change_min,
+                self.config.bond_change_max,
+                self.config.bond_change_range_mode,
+                'change_pct'))
+        elif self.config.bond_change_min is not None and self.config.bond_change_min > 0:
+            # 兼容旧版
             filters.append(ChangeGtFilter(
                 self.config.bond_change_min,
                 self.config.bond_change_min_mode))
         
-        # 行业次数前N（ranking语义：取前N行业的所有债券）
+        # 【新增】行业次数前N（ranking语义：取前N行业的所有债券）
         if self.config.bond_topn_sectors > 0:
             filters.append(TopNSectorsFilter(self.config.bond_topn_sectors))
         
@@ -231,6 +304,13 @@ class UnifiedPipeline:
         Returns:
             过滤后的股票列表
         """
+        # 【新增】大盘Tick差前置检查
+        if self.config.stock_market_tick_diff_filter:
+            tick_diff = self._get_market_tick_diff('stock')
+            if tick_diff is not None and tick_diff < self.config.stock_market_tick_diff_threshold:
+                # 大盘条件不满足，返回空列表
+                return []
+        
         if not self.config.is_stock_filter_active():
             return stocks
         
@@ -263,6 +343,13 @@ class UnifiedPipeline:
         Returns:
             过滤后的债券列表
         """
+        # 【新增】大盘Tick差前置检查
+        if self.config.bond_market_tick_diff_filter:
+            tick_diff = self._get_market_tick_diff('bond')
+            if tick_diff is not None and tick_diff < self.config.bond_market_tick_diff_threshold:
+                # 大盘条件不满足，返回空列表
+                return []
+        
         if not self.config.is_bond_filter_active():
             return bonds
         

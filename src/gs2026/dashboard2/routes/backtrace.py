@@ -86,6 +86,9 @@ def _assemble_stock(code, cnt, name, wc_map, sssj_slice, mapping_all, green_set)
         'industry_name': m.get('industry_name', '-') if m else '-',
         'change_pct': change_pct if change_pct is not None else '-',
         'main_net_amount': s.get('main_net_amount', 0) or 0,
+        # 【新增】1分钟字段（与债券保持一致）
+        'min1_change_pct': float(s.get('min1_change_pct', 0) or 0),
+        'min1_amount': float(s.get('min1_amount', 0) or 0),
         'is_green_bond': bond_code not in (None, '-', '') and str(bond_code).zfill(6) in green_set,
     }
 
@@ -570,8 +573,8 @@ def _run_backtrace_core(date, stock_config, bond_config, start_time, end_time):
     green_set = _get_green_bond_set(actual_date)
     bond_industry_map = _get_bond_industry_batch(list(bond_name_map.keys())) if bond_name_map else {}
 
-    stock_pipeline = UnifiedPipeline(stock_filter_config)
-    bond_pipeline = UnifiedPipeline(bond_filter_config)
+    stock_pipeline = UnifiedPipeline(stock_filter_config, actual_date)
+    bond_pipeline = UnifiedPipeline(bond_filter_config, actual_date)
 
     # === 按tick分批处理（每批只查该窗口+候选code的sssj）===
     results = []

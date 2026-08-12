@@ -359,6 +359,10 @@ class DataService:
             print(f"[ERROR] 查询债券大盘均值失败: {e}")
             return []
 
+    def get_bond_market_avg(self, date: Optional[str] = None) -> List[Dict]:
+        """公开方法：获取债券大盘均值分时数据（用于批量分时图弹窗）"""
+        return self._query_bond_market_avg(date)
+
     def _get_latest_time(self, table_prefix: str, date: Optional[str] = None) -> Optional[str]:
         """获取最新时间"""
         table_name = self.get_table_name(table_prefix, date)
@@ -1203,5 +1207,80 @@ class DataService:
                                 result['industry_avg'] = hy_df[['time', 'change_pct']].to_dict('records')
         except Exception as e:
             print(f"查询行业均值失败: {e}")
+
+        return result
+
+    def get_bond_ticks_batch(self, bond_codes, date=None, since=None):
+        """批量获取多只债券分时数据（用于债券榜单批量分时图弹窗，扩展功能）。
+
+        纯新增方法，不改动 get_chart_data 等既有逻辑。只取债券自身分时
+        （不含正股/大盘/行业），Redis 批量优先，无数据降级 MySQL。
+
+        Args:
+            bond_codes: 债券代码列表（调用方应已截断至上限）
+            date: 日期 YYYYMMDD，默认今天
+            since: 可选增量游标 {bond_code: last_time}，只返回更新的 tick
+
+        Returns:
+            {bond_code: [{'time','price','change_pct','volume','amount'}, ...]}
+        """
+        import time as _time
+        _t0 = _time.time()
+        if date is None:
+            date = datetime.now().strftime('%Y%m%d')
+        codes = [str(c).zfill(6) for c in (bond_codes or []) if c and str(c) != 'none']
+        result = {c: [] for c in codes}
+        if not codes:
+            return result
+
+        # 1) Redis 批量优先（单次 pipeline）
+        redis_hit = set()
+        try:
+            from gs2026.redis.bond_tick_cache import BondTickCache
+            cache = BondTickCache.get_instance()
+            if cache.is_enabled():
+                # present_codes: Redis 中确实存在该 key 的债券（与"是否有新增 tick"无关）
+                present_codes = cache.exists_batch(codes, date)
+                redis_hit |= set(present_codes)
+                batch = cache.get_all_batch(codes, date, since=since)
+                for c, ticks in batch.items():
+                    if ticks:
+                        result[c] = [{
+                            'time': t.get('time', ''),
+                            'price': t.get('price', 0),
+                            'change_pct': t.get('change_pct', 0),
+                            'volume': t.get('volume', 0),
+                            'amount': t.get('amount', 0),
+                        } for t in ticks]
+        except Exception as e:
+            print(f"[get_bond_ticks_batch] Redis 批量读取失败: {e}")
+
+        # 2) Redis 中不存在的债券才降级 MySQL（历史日期/缓存缺失）
+        #    注意：增量请求下"无新增 tick"（空列表）不等于未命中，不应触发 MySQL 降级。
+        miss = [c for c in codes if c not in redis_hit]
+        print(f"[DEBUG] codes={len(codes)}, redis_hit={len(redis_hit)}, miss={len(miss)}, since={'有' if since else '无'}, dt={(_time.time()-_t0)*1000:.0f}ms")
+        if miss:
+            try:
+                bond_table = f"monitor_zq_sssj_{date}"
+                code_list = "','".join(miss)
+                query = f"""
+                    SELECT time, bond_code AS code, price, change_pct, volume, amount
+                    FROM {bond_table}
+                    WHERE bond_code IN ('{code_list}')
+                    ORDER BY bond_code ASC, time ASC
+                """
+                with self.engine.connect() as conn:
+                    df = pd.read_sql(query, conn)
+                if not df.empty:
+                    df['time'] = df['time'].astype(str)
+                    for code, grp in df.groupby('code'):
+                        recs = grp[['time', 'price', 'change_pct', 'volume', 'amount']].to_dict('records')
+                        # 增量游标过滤（MySQL 降级路径同样支持 since）
+                        cursor = (since or {}).get(str(code).zfill(6))
+                        if cursor:
+                            recs = [r for r in recs if r['time'] > cursor]
+                        result[str(code).zfill(6)] = recs
+            except Exception as e:
+                print(f"[get_bond_ticks_batch] MySQL 降级查询失败: {e}")
 
         return result

@@ -21,6 +21,12 @@ function initBacktracePage() {
     document.getElementById('exportBtn').addEventListener('click', exportResults);
     document.getElementById('toggleDetailBtn').addEventListener('click', toggleAllDetails);
     
+    // 【新增】绑定同步按钮
+    const syncBtn = document.getElementById('syncMonitorBtn');
+    if (syncBtn) {
+        syncBtn.addEventListener('click', syncMonitorConditions);
+    }
+    
     // 加载日期列表
     loadAvailableDates();
 }
@@ -65,22 +71,41 @@ async function loadAvailableDates() {
  */
 function getStockConfig() {
     return {
-        bond_mode: document.getElementById('stockBondFilter').checked,
+        // 【新增】大盘条件
+        stock_market_tick_diff_filter: document.getElementById('stockMarketTickDiffFilter')?.checked || false,
+        bond_mode: document.getElementById('stockBondFilter')?.checked || false,
         topn_industry: parseInt(document.getElementById('stockTopNIndustry').value) || 0,
+        topn_industry_mode: (document.getElementById('stockTopNIndustryMode') || {}).value || 'ranking',  // 【新增】
         topn_industry_pct: parseInt(document.getElementById('stockTopNIndustryPct').value) || 0,
+        topn_industry_pct_mode: (document.getElementById('stockTopNIndustryPctMode') || {}).value || 'ranking',  // 【新增】
         topn_window: parseInt(document.getElementById('stockTopNWindow').value) || 0,
         topn_window_mode: (document.getElementById('stockTopNWindowMode') || {}).value || 'ranking',
         topn_count: parseInt(document.getElementById('stockTopNCount').value) || 0,
         topn_count_mode: (document.getElementById('stockTopNCountMode') || {}).value || 'ranking',
-        stock_change_min: parseFloat(document.getElementById('stockChangeMin').value) || 0,
-        stock_change_min_mode: (document.getElementById('stockChangeMinMode') || {}).value || 'ranking'
+        // 【修改】涨跌幅区间
+        stock_change_min: parseFloat(document.getElementById('stockChangeMin').value) || null,
+        stock_change_max: parseFloat(document.getElementById('stockChangeMax').value) || null,
+        stock_change_range_mode: (document.getElementById('stockChangeRangeMode') || {}).value || 'ranking',
+        // 【新增】1分钟涨幅区间
+        stock_min1_change_min: parseFloat(document.getElementById('stockMin1ChangeMin').value) || null,
+        stock_min1_change_max: parseFloat(document.getElementById('stockMin1ChangeMax').value) || null,
+        stock_min1_change_range_mode: (document.getElementById('stockMin1ChangeRangeMode') || {}).value || 'ranking',
+        // 【新增】1分钟金额前N
+        stock_min1_amount_topn: parseInt(document.getElementById('stockMin1AmountTopN').value) || 0,
+        stock_min1_amount_topn_mode: (document.getElementById('stockMin1AmountTopNMode') || {}).value || 'ranking'
     };
 }
 
 function getBondConfig() {
     return {
-        green_list: document.getElementById('bondGreenFilter').checked,
+        // 【新增】大盘条件
+        bond_market_tick_diff_filter: document.getElementById('bondMarketTickDiffFilter')?.checked || false,
+        green_list: document.getElementById('bondGreenFilter')?.checked || false,
+        // 【新增】债券仅行业次数前N
+        bond_topn_industry: parseInt(document.getElementById('bondTopNIndustry').value) || 0,
+        bond_topn_industry_mode: (document.getElementById('bondTopNIndustryMode') || {}).value || 'ranking',
         bond_topn_industry_pct: parseInt(document.getElementById('bondTopNIndustryPct').value) || 0,
+        bond_topn_industry_pct_mode: (document.getElementById('bondTopNIndustryPctMode') || {}).value || 'ranking',  // 【新增】
         topn_amount: parseInt(document.getElementById('bondTopNAmount').value) || 0,
         topn_amount_mode: (document.getElementById('bondTopNAmountMode') || {}).value || 'ranking',
         bond_topn_window: parseInt(document.getElementById('bondTopNWindow').value) || 0,
@@ -89,10 +114,14 @@ function getBondConfig() {
         bond_topn_count_mode: (document.getElementById('bondTopNCountMode') || {}).value || 'ranking',
         bond_min1_amount_topn: parseInt(document.getElementById('bondMin1AmountTopN').value) || 0,
         bond_min1_amount_topn_mode: (document.getElementById('bondMin1AmountTopNMode') || {}).value || 'ranking',
-        bond_min1_change_min: parseFloat(document.getElementById('bondMin1ChangeMin').value) || 0,
-        bond_min1_change_min_mode: (document.getElementById('bondMin1ChangeMinMode') || {}).value || 'ranking',
-        bond_change_min: parseFloat(document.getElementById('bondChangeMin').value) || 0,
-        bond_change_min_mode: (document.getElementById('bondChangeMinMode') || {}).value || 'ranking'
+        // 【修改】1分钟涨幅区间
+        bond_min1_change_min: parseFloat(document.getElementById('bondMin1ChangeMin').value) || null,
+        bond_min1_change_max: parseFloat(document.getElementById('bondMin1ChangeMax').value) || null,
+        bond_min1_change_range_mode: (document.getElementById('bondMin1ChangeRangeMode') || {}).value || 'ranking',
+        // 【修改】涨跌幅区间
+        bond_change_min: parseFloat(document.getElementById('bondChangeMin').value) || null,
+        bond_change_max: parseFloat(document.getElementById('bondChangeMax').value) || null,
+        bond_change_range_mode: (document.getElementById('bondChangeRangeMode') || {}).value || 'ranking'
     };
 }
 
@@ -864,3 +893,168 @@ style.textContent = `
     }
 `;
 document.head.appendChild(style);
+
+/**
+ * 【新增】同步数据监控条件
+ * 从 monitor.html 获取当前过滤条件并填充表单
+ */
+async function syncMonitorConditions() {
+    const syncBtn = document.getElementById('syncMonitorBtn');
+    const syncStatus = document.getElementById('syncStatus');
+    
+    syncBtn.disabled = true;
+    syncStatus.textContent = '正在同步...';
+    
+    try {
+        // 【修改】从 localStorage 读取 monitor 保存的条件
+        const monitorData = localStorage.getItem('monitor_filters');
+        if (!monitorData) {
+            throw new Error('未找到监控条件，请先在数据监控页面设置并保存条件');
+        }
+        
+        const filters = JSON.parse(monitorData);
+        
+        // 映射并填充股票条件
+        if (filters.stock) {
+            const stockMap = {
+                'market_tick_diff_filter': { id: 'stockMarketTickDiffFilter', type: 'checkbox' },
+                'bond_mode': { id: 'stockBondFilter', type: 'checkbox' },
+                'topn_industry': { id: 'stockTopNIndustry', type: 'select' },
+                'topn_industry_mode': { id: 'stockTopNIndustryMode', type: 'select' },
+                'topn_industry_pct': { id: 'stockTopNIndustryPct', type: 'select' },
+                'topn_industry_pct_mode': { id: 'stockTopNIndustryPctMode', type: 'select' },
+                'topn_window': { id: 'stockTopNWindow', type: 'select' },
+                'topn_window_mode': { id: 'stockTopNWindowMode', type: 'select' },
+                'topn_count': { id: 'stockTopNCount', type: 'select' },
+                'topn_count_mode': { id: 'stockTopNCountMode', type: 'select' },
+                'min1_amount_topn': { id: 'stockMin1AmountTopN', type: 'number' },
+                'min1_amount_topn_mode': { id: 'stockMin1AmountTopNMode', type: 'select' },
+            };
+            
+            for (const [key, config] of Object.entries(stockMap)) {
+                const el = document.getElementById(config.id);
+                if (el && filters.stock[key] !== undefined) {
+                    if (config.type === 'checkbox') {
+                        el.checked = Boolean(filters.stock[key]);
+                    } else {
+                        el.value = filters.stock[key];
+                    }
+                }
+            }
+            
+            // 处理区间条件
+            if (filters.stock.change_range) {
+                const range = filters.stock.change_range;
+                if (range.min !== undefined && range.min !== null) {
+                    const minEl = document.getElementById('stockChangeMin');
+                    if (minEl) minEl.value = range.min;
+                }
+                if (range.max !== undefined && range.max !== null) {
+                    const maxEl = document.getElementById('stockChangeMax');
+                    if (maxEl) maxEl.value = range.max;
+                }
+                if (range.mode) {
+                    const modeEl = document.getElementById('stockChangeRangeMode');
+                    if (modeEl) modeEl.value = range.mode;
+                }
+            }
+            
+            if (filters.stock.min1_change_range) {
+                const range = filters.stock.min1_change_range;
+                if (range.min !== undefined && range.min !== null) {
+                    const minEl = document.getElementById('stockMin1ChangeMin');
+                    if (minEl) minEl.value = range.min;
+                }
+                if (range.max !== undefined && range.max !== null) {
+                    const maxEl = document.getElementById('stockMin1ChangeMax');
+                    if (maxEl) maxEl.value = range.max;
+                }
+                if (range.mode) {
+                    const modeEl = document.getElementById('stockMin1ChangeRangeMode');
+                    if (modeEl) modeEl.value = range.mode;
+                }
+            }
+        }
+        
+        // 映射并填充债券条件
+        if (filters.bond) {
+            const bondMap = {
+                'market_tick_diff_filter': { id: 'bondMarketTickDiffFilter', type: 'checkbox' },
+                'green_list': { id: 'bondGreenFilter', type: 'checkbox' },
+                'bond_topn_industry': { id: 'bondTopNIndustry', type: 'select' },
+                'bond_topn_industry_mode': { id: 'bondTopNIndustryMode', type: 'select' },
+                'bond_topn_industry_pct': { id: 'bondTopNIndustryPct', type: 'select' },
+                'bond_topn_industry_pct_mode': { id: 'bondTopNIndustryPctMode', type: 'select' },
+                'topn_amount': { id: 'bondTopNAmount', type: 'select' },
+                'topn_amount_mode': { id: 'bondTopNAmountMode', type: 'select' },
+                'bond_topn_window': { id: 'bondTopNWindow', type: 'select' },
+                'bond_topn_window_mode': { id: 'bondTopNWindowMode', type: 'select' },
+                'bond_topn_count': { id: 'bondTopNCount', type: 'select' },
+                'bond_topn_count_mode': { id: 'bondTopNCountMode', type: 'select' },
+                'bond_min1_amount_topn': { id: 'bondMin1AmountTopN', type: 'number' },
+                'bond_min1_amount_topn_mode': { id: 'bondMin1AmountTopNMode', type: 'select' },
+            };
+            
+            for (const [key, config] of Object.entries(bondMap)) {
+                const el = document.getElementById(config.id);
+                if (el && filters.bond[key] !== undefined) {
+                    if (config.type === 'checkbox') {
+                        el.checked = Boolean(filters.bond[key]);
+                    } else {
+                        el.value = filters.bond[key];
+                    }
+                }
+            }
+            
+            // 处理区间条件
+            if (filters.bond.change_range) {
+                const range = filters.bond.change_range;
+                if (range.min !== undefined && range.min !== null) {
+                    const minEl = document.getElementById('bondChangeMin');
+                    if (minEl) minEl.value = range.min;
+                }
+                if (range.max !== undefined && range.max !== null) {
+                    const maxEl = document.getElementById('bondChangeMax');
+                    if (maxEl) maxEl.value = range.max;
+                }
+                if (range.mode) {
+                    const modeEl = document.getElementById('bondChangeRangeMode');
+                    if (modeEl) modeEl.value = range.mode;
+                }
+            }
+            
+            if (filters.bond.min1_change_range) {
+                const range = filters.bond.min1_change_range;
+                if (range.min !== undefined && range.min !== null) {
+                    const minEl = document.getElementById('bondMin1ChangeMin');
+                    if (minEl) minEl.value = range.min;
+                }
+                if (range.max !== undefined && range.max !== null) {
+                    const maxEl = document.getElementById('bondMin1ChangeMax');
+                    if (maxEl) maxEl.value = range.max;
+                }
+                if (range.mode) {
+                    const modeEl = document.getElementById('bondMin1ChangeRangeMode');
+                    if (modeEl) modeEl.value = range.mode;
+                }
+            }
+        }
+        
+        syncStatus.textContent = '✅ 同步成功！';
+        syncStatus.style.color = '#4caf50';
+        showMessage('监控条件已同步到表单', 'success');
+        
+    } catch (error) {
+        console.error('同步失败:', error);
+        syncStatus.textContent = '❌ ' + error.message;
+        syncStatus.style.color = '#f44336';
+        showMessage(`同步失败: ${error.message}`, 'error');
+    } finally {
+        syncBtn.disabled = false;
+        setTimeout(() => {
+            if (syncStatus.textContent.includes('成功')) {
+                syncStatus.textContent = '';
+            }
+        }, 3000);
+    }
+}
