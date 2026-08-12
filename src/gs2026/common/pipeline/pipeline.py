@@ -84,7 +84,7 @@ class UnifiedPipeline:
             # 查询最新的 tick_diff
             sql = text(f"""
                 SELECT tick_diff FROM {table_name}
-                ORDER BY tick_time DESC
+                ORDER BY time DESC
                 LIMIT 1
             """)
             

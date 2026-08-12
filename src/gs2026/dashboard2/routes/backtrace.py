@@ -544,8 +544,8 @@ def _filter_timestamps_by_tick_diff(engine, date: str, timestamps: list,
     if stock_filter:
         stock_table = f"monitor_gp_apqd_{date}"
         stock_sql = text(f"""
-            SELECT tick_time FROM {stock_table}
-            WHERE tick_time IN :timestamps AND tick_diff >= :threshold
+            SELECT time FROM {stock_table}
+            WHERE time IN :timestamps AND tick_diff >= :threshold
         """)
         try:
             with engine.connect() as conn:
@@ -564,8 +564,8 @@ def _filter_timestamps_by_tick_diff(engine, date: str, timestamps: list,
     if bond_filter:
         bond_table = f"monitor_zq_apqd_{date}"
         bond_sql = text(f"""
-            SELECT tick_time FROM {bond_table}
-            WHERE tick_time IN :timestamps AND tick_diff >= :threshold
+            SELECT time FROM {bond_table}
+            WHERE time IN :timestamps AND tick_diff >= :threshold
         """)
         try:
             with engine.connect() as conn:
