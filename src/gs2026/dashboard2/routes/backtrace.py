@@ -511,48 +511,38 @@ def _filter_timestamps_by_tick_diff(engine, date: str, timestamps: list,
                                     stock_filter: bool, bond_filter: bool,
                                     stock_threshold: float = 0.0,
                                     bond_threshold: float = 0.0) -> list:
-    """根据大盘Tick差预筛选时间点
+    """根据大盘Tick差预筛选时间点"""
     
-    如果勾选了股票Tick差过滤，只保留股票大盘tick_diff >= threshold的时间点
-    如果勾选了债券Tick差过滤，只保留债券大盘tick_diff >= threshold的时间点
-    如果两者都勾选，只保留两者都满足条件的时间点
+    # 【调试】记录输入参数
+    logger.info(f"[TickDiffFilter] 输入参数: stock_filter={stock_filter}, bond_filter={bond_filter}, "
+                f"stock_threshold={stock_threshold}, bond_threshold={bond_threshold}")
+    logger.info(f"[TickDiffFilter] 原始时间点数量: {len(timestamps)}, 前5个: {timestamps[:5]}")
     
-    Args:
-        engine: 数据库引擎
-        date: 日期（YYYYMMDD格式）
-        timestamps: 原始时间点列表
-        stock_filter: 是否启用股票Tick差过滤
-        bond_filter: 是否启用债券Tick差过滤
-        stock_threshold: 股票Tick差阈值
-        bond_threshold: 债券Tick差阈值
-    
-    Returns:
-        满足条件的时间点列表（保持原始顺序）
-    """
     if not stock_filter and not bond_filter:
-        return timestamps  # 无需过滤
+        logger.info("[TickDiffFilter] 未启用任何Tick差过滤，返回全部时间点")
+        return timestamps
     
     if not timestamps:
         return []
     
-    # 【修复】标准化时间格式（去除微秒）
+    # 标准化时间格式（去除微秒）
     normalized_timestamps = []
-    ts_map = {}  # 原始时间 -> 标准化时间
+    ts_map = {}
     for ts in timestamps:
-        # 处理带微秒的时间格式 13:05:12.123456 -> 13:05:12
         if '.' in ts:
             normalized = ts.split('.')[0]
         else:
             normalized = ts
         normalized_timestamps.append(normalized)
-        ts_map[normalized] = ts  # 保留原始映射
+        ts_map[normalized] = ts
+    
+    logger.info(f"[TickDiffFilter] 标准化后时间点数量: {len(normalized_timestamps)}")
     
     valid_timestamps = set(normalized_timestamps)
     
     # 获取股票大盘Tick差满足条件的时间点
     if stock_filter:
         stock_table = f"monitor_gp_apqd_{date}"
-        # 【修复】使用标准化后的时间列表
         stock_sql = text(f"""
             SELECT tick_time FROM {stock_table}
             WHERE tick_time IN :timestamps AND tick_diff >= :threshold
@@ -564,10 +554,11 @@ def _filter_timestamps_by_tick_diff(engine, date: str, timestamps: list,
                     'threshold': stock_threshold
                 })
                 stock_valid = {str(row[0]) for row in result}
-                valid_timestamps &= stock_valid  # 取交集
-                logger.info(f"股票Tick差过滤: {len(stock_valid)}/{len(timestamps)} 时间点满足条件")
+                valid_timestamps &= stock_valid
+                logger.info(f"[TickDiffFilter] 股票过滤: 满足条件 {len(stock_valid)}/{len(timestamps)} 时间点")
+                logger.info(f"[TickDiffFilter] 股票有效时间点前5个: {list(stock_valid)[:5]}")
         except Exception as e:
-            logger.warning(f"查询股票大盘tick_diff失败: {e}")
+            logger.error(f"[TickDiffFilter] 查询股票大盘tick_diff失败: {e}", exc_info=True)
     
     # 获取债券大盘Tick差满足条件的时间点
     if bond_filter:
@@ -583,14 +574,15 @@ def _filter_timestamps_by_tick_diff(engine, date: str, timestamps: list,
                     'threshold': bond_threshold
                 })
                 bond_valid = {str(row[0]) for row in result}
-                valid_timestamps &= bond_valid  # 取交集
-                logger.info(f"债券Tick差过滤: {len(bond_valid)}/{len(timestamps)} 时间点满足条件")
+                valid_timestamps &= bond_valid
+                logger.info(f"[TickDiffFilter] 债券过滤: 满足条件 {len(bond_valid)}/{len(timestamps)} 时间点")
+                logger.info(f"[TickDiffFilter] 债券有效时间点前5个: {list(bond_valid)[:5]}")
         except Exception as e:
-            logger.warning(f"查询债券大盘tick_diff失败: {e}")
+            logger.error(f"[TickDiffFilter] 查询债券大盘tick_diff失败: {e}", exc_info=True)
     
-    # 【修复】返回原始格式的时间点（保持原始顺序）
     filtered = [ts_map.get(ts, ts) for ts in normalized_timestamps if ts in valid_timestamps]
-    logger.info(f"大盘Tick差预筛选: {len(filtered)}/{len(timestamps)} 时间点最终有效")
+    logger.info(f"[TickDiffFilter] 最终有效时间点: {len(filtered)}/{len(timestamps)}")
+    logger.info(f"[TickDiffFilter] 最终时间点前5个: {filtered[:5]}")
     return filtered
 
 
