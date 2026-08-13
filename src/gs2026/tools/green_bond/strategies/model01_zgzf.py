@@ -11,7 +11,7 @@ from gs2026.tools.green_bond.registry import register
 @register
 class Model01Zgzf(GreenBondStrategy):
     model = "1"
-    name = "当日最高涨幅>4"
+    name = "当日最高涨幅>8"
     params = {"zgzf_threshold": 8.0}
 
     def evaluate(self, ctx):

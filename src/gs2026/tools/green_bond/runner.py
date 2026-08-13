@@ -186,9 +186,10 @@ def generate(mode: str = "full", start: str = None, end: str = None) -> dict:
     else:
         merged = pd.concat(parts, ignore_index=True)
 
-    # 分离模式1/2和模式3
+    # 分离模式1/2、模式3、模式4
     merged_12 = merged[merged["model"].isin(["1", "2"])].copy()
     merged_3 = merged[merged["model"] == "3"].copy()
+    merged_4 = merged[merged["model"] == "4"].copy()
 
     # 模式1/2：映射 buy_date = trigger_date 的下一个交易日
     if not merged_12.empty:
@@ -209,8 +210,22 @@ def generate(mode: str = "full", start: str = None, end: str = None) -> dict:
             merged_3["buy_date"] = ctx.calendar.map_next([today_str] * len(merged_3))
             logger.info(f"模式1/2无数据，模式3 buy_date = 明天")
 
+    # 模式4：buy_date = trigger_date 的下一个交易日（同模式1/2）
+    if not merged_4.empty:
+        merged_4["buy_date"] = ctx.calendar.map_next(merged_4["trigger_date"])
+        before = len(merged_4)
+        merged_4 = merged_4[merged_4["buy_date"].notna()].copy()
+        logger.info(f"模式4 映射 buy_date 后: {len(merged_4)} 条 (丢弃无下一交易日 {before - len(merged_4)} 条)")
+
     # 合并回总表
-    merged = pd.concat([merged_12, merged_3], ignore_index=True) if not merged_12.empty or not merged_3.empty else merged
+    parts_to_merge = []
+    if not merged_12.empty:
+        parts_to_merge.append(merged_12)
+    if not merged_3.empty:
+        parts_to_merge.append(merged_3)
+    if not merged_4.empty:
+        parts_to_merge.append(merged_4)
+    merged = pd.concat(parts_to_merge, ignore_index=True) if parts_to_merge else merged
 
     # 格式化 buy_date，不再去重（保留所有 model）
     if not merged.empty:

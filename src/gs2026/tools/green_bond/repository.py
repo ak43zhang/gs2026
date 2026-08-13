@@ -54,6 +54,7 @@ class GreenBondRepository:
                 CAST(bond_code AS CHAR)         AS code,
                 zgzf, stzf, spzf, kpzf, zdzf, qjzf, zf,
                 high, low, open, close, pre_close,
+                volume,
                 sfzt, cjzt, consecutive_up_limit
             FROM {TABLE_BOND_DAILY}
             {where_sql}

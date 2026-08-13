@@ -74,14 +74,15 @@ function getStockConfig() {
         // 【新增】大盘条件
         stock_market_tick_diff_filter: document.getElementById('stockMarketTickDiffFilter')?.checked || false,
         bond_mode: document.getElementById('stockBondFilter')?.checked || false,
-        topn_industry: parseInt(document.getElementById('stockTopNIndustry').value) || 0,
-        topn_industry_mode: (document.getElementById('stockTopNIndustryMode') || {}).value || 'ranking',  // 【新增】
-        topn_industry_pct: parseInt(document.getElementById('stockTopNIndustryPct').value) || 0,
-        topn_industry_pct_mode: (document.getElementById('stockTopNIndustryPctMode') || {}).value || 'ranking',  // 【新增】
-        topn_window: parseInt(document.getElementById('stockTopNWindow').value) || 0,
-        topn_window_mode: (document.getElementById('stockTopNWindowMode') || {}).value || 'ranking',
-        topn_count: parseInt(document.getElementById('stockTopNCount').value) || 0,
-        topn_count_mode: (document.getElementById('stockTopNCountMode') || {}).value || 'ranking',
+        // 【修复】字段名与后端 FilterConfig.from_dict() 匹配
+        stock_topn_sectors: parseInt(document.getElementById('stockTopNIndustry').value) || 0,
+        stock_topn_sectors_mode: (document.getElementById('stockTopNIndustryMode') || {}).value || 'ranking',
+        stock_topn_sectors_pct: parseInt(document.getElementById('stockTopNIndustryPct').value) || 0,
+        stock_topn_sectors_pct_mode: (document.getElementById('stockTopNIndustryPctMode') || {}).value || 'ranking',
+        stock_topn_window: parseInt(document.getElementById('stockTopNWindow').value) || 0,
+        stock_topn_window_mode: (document.getElementById('stockTopNWindowMode') || {}).value || 'ranking',
+        stock_topn_count: parseInt(document.getElementById('stockTopNCount').value) || 0,
+        stock_topn_count_mode: (document.getElementById('stockTopNCountMode') || {}).value || 'ranking',
         // 【修改】涨跌幅区间
         stock_change_min: parseFloat(document.getElementById('stockChangeMin').value) || null,
         stock_change_max: parseFloat(document.getElementById('stockChangeMax').value) || null,
@@ -104,13 +105,13 @@ function getBondConfig() {
         // 【新增】大盘条件
         bond_market_tick_diff_filter: document.getElementById('bondMarketTickDiffFilter')?.checked || false,
         green_list: document.getElementById('bondGreenFilter')?.checked || false,
-        // 【新增】债券仅行业次数前N
-        bond_topn_industry: parseInt(document.getElementById('bondTopNIndustry').value) || 0,
-        bond_topn_industry_mode: (document.getElementById('bondTopNIndustryMode') || {}).value || 'ranking',
-        bond_topn_industry_pct: parseInt(document.getElementById('bondTopNIndustryPct').value) || 0,
-        bond_topn_industry_pct_mode: (document.getElementById('bondTopNIndustryPctMode') || {}).value || 'ranking',  // 【新增】
-        topn_amount: parseInt(document.getElementById('bondTopNAmount').value) || 0,
-        topn_amount_mode: (document.getElementById('bondTopNAmountMode') || {}).value || 'ranking',
+        // 【修复】字段名与后端 FilterConfig.from_dict() 匹配
+        bond_topn_sectors: parseInt(document.getElementById('bondTopNIndustry').value) || 0,
+        bond_topn_sectors_mode: (document.getElementById('bondTopNIndustryMode') || {}).value || 'ranking',
+        bond_topn_sectors_pct: parseInt(document.getElementById('bondTopNIndustryPct').value) || 0,
+        bond_topn_sectors_pct_mode: (document.getElementById('bondTopNIndustryPctMode') || {}).value || 'ranking',
+        bond_topn_amount: parseInt(document.getElementById('bondTopNAmount').value) || 0,
+        bond_topn_amount_mode: (document.getElementById('bondTopNAmountMode') || {}).value || 'ranking',
         bond_topn_window: parseInt(document.getElementById('bondTopNWindow').value) || 0,
         bond_topn_window_mode: (document.getElementById('bondTopNWindowMode') || {}).value || 'ranking',
         bond_topn_count: parseInt(document.getElementById('bondTopNCount').value) || 0,
@@ -920,6 +921,9 @@ async function syncMonitorConditions() {
         
         const filters = JSON.parse(monitorData);
         
+        // 【调试】打印同步的数据
+        console.log('[syncMonitorConditions] 从 monitor 读取的 filters:', filters);
+        
         // 映射并填充股票条件
         if (filters.stock) {
             const stockMap = {
@@ -941,12 +945,18 @@ async function syncMonitorConditions() {
             
             for (const [key, config] of Object.entries(stockMap)) {
                 const el = document.getElementById(config.id);
-                if (el && filters.stock[key] !== undefined) {
+                if (el && filters.stock[key] !== undefined && filters.stock[key] !== null) {
                     if (config.type === 'checkbox') {
                         el.checked = Boolean(filters.stock[key]);
                     } else {
-                        el.value = filters.stock[key];
+                        // 确保值为字符串，避免数字与option value不匹配
+                        el.value = String(filters.stock[key]);
                     }
+                    console.log(`[syncMonitorConditions] 股票 ${key} -> ${config.id}: ${filters.stock[key]}`);
+                } else if (!el) {
+                    console.warn(`[syncMonitorConditions] 股票元素不存在: ${config.id}`);
+                } else if (filters.stock[key] === undefined || filters.stock[key] === null) {
+                    console.warn(`[syncMonitorConditions] 股票字段无值: ${key}`);
                 }
             }
             
@@ -1007,12 +1017,18 @@ async function syncMonitorConditions() {
             
             for (const [key, config] of Object.entries(bondMap)) {
                 const el = document.getElementById(config.id);
-                if (el && filters.bond[key] !== undefined) {
+                if (el && filters.bond[key] !== undefined && filters.bond[key] !== null) {
                     if (config.type === 'checkbox') {
                         el.checked = Boolean(filters.bond[key]);
                     } else {
-                        el.value = filters.bond[key];
+                        // 确保值为字符串，避免数字与option value不匹配
+                        el.value = String(filters.bond[key]);
                     }
+                    console.log(`[syncMonitorConditions] 债券 ${key} -> ${config.id}: ${filters.bond[key]}`);
+                } else if (!el) {
+                    console.warn(`[syncMonitorConditions] 债券元素不存在: ${config.id}`);
+                } else if (filters.bond[key] === undefined || filters.bond[key] === null) {
+                    console.warn(`[syncMonitorConditions] 债券字段无值: ${key}`);
                 }
             }
             

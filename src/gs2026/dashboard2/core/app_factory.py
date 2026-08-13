@@ -102,6 +102,25 @@ def _setup_auth(app):
 
 def _register_middleware(app):
     """注册中间件（保留原有配置驱动逻辑）"""
+    # 【根治缓存问题】为静态 JS/CSS 设置 no-cache，强制浏览器每次重新验证。
+    # 配合 Flask 自带的 ETag/Last-Modified：文件未变返回 304（省流量），
+    # 文件一旦修改立即生效，无需手动改 ?v= 版本号。
+    # HTML 页面（text/html）同样禁用缓存，避免拿到引用旧资源的旧页面。
+    @app.after_request
+    def _add_no_cache_for_static(response):
+        try:
+            path = request.path or ''
+            ctype = response.headers.get('Content-Type', '') or ''
+            is_static_asset = path.startswith('/static/') and (path.endswith('.js') or path.endswith('.css'))
+            is_html = 'text/html' in ctype
+            if is_static_asset or is_html:
+                response.headers['Cache-Control'] = 'no-cache, must-revalidate'
+                response.headers.pop('Expires', None)
+                response.headers.pop('Pragma', None)
+        except Exception:
+            pass
+        return response
+
     try:
         from gs2026.dashboard2.middleware.performance_monitor import PerformanceMonitor
         from gs2026.dashboard2.middleware.db_profiler import DBProfiler

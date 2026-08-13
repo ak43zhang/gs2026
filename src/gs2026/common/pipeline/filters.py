@@ -432,7 +432,19 @@ class Min1ChangeRangeFilter(Filter):
     def set_full_data(self, full_data: List[Dict[str, Any]]):
         """predicate 模式使用：注入全部原始数据"""
         self._full_data = full_data
-    
+
+    def _filter(self, source: List[Dict[str, Any]]) -> set:
+        """从 source 中筛选 min1_change_pct 在区间内的项，返回 code 集合"""
+        result = set()
+        for item in source:
+            val = _to_float(item.get('min1_change_pct', 0))
+            if self.min_val is not None and self.min_val != 0.0 and val < self.min_val:
+                continue
+            if self.max_val is not None and self.max_val != 0.0 and val > self.max_val:
+                continue
+            result.add(item['code'])
+        return result
+
     def apply(self, data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if not self.is_active():
             return data

@@ -18,7 +18,9 @@ green_bond/
 └── strategies/        # 各模式策略（一文件一模式）
     ├── __init__.py    # 导入所有策略触发注册
     ├── model01_zgzf.py
-    └── model02_stzf_sum.py
+    ├── model02_stzf_sum.py
+    ├── model03_qiangshu.py
+    └── model04_volume_spike.py
 ```
 
 ## 运行
@@ -82,6 +84,7 @@ python -m gs2026.tools.green_bond.bond_ods --mode full
 | 1 | 当日最高涨幅 | 当日 zgzf > 4 | zgzf | 4.0 | 启用 | 2026-08-03（复刻） |
 | 2 | 前两日实体涨幅和 | prev1_stzf+prev2_stzf > 4 且均 > 0 | stzf | 4.0 / 0.0 | 启用 | 2026-08-03（复刻） |
 | 3 | 强赎预警 | A:已公告强赎且最后交易日≤14天; B:天计数进度≥67%; C:到期日≤60天 | data_bond_qs_jsl:最后交易日/强赎状态/强赎天计数/到期日 | 14天/67%/60天 | 启用 | 2026-08-03 |
+| 4 | 前者巨量山 | 前N天成交量最高日，且K线为绿柱或红色上引线，该日成交量/其余N-1天平均成交量 > 阈值 | open/close/high/volume | lookback_days=5 / volume_ratio=3.0 | 启用 | 2026-08-13 |
 
 **模式3参数设定原因（业界标准+宽松）：**
 - `days_to_last_trade=14`: 两周预警期，给投资者充足时间应对强赎公告，非紧急7天

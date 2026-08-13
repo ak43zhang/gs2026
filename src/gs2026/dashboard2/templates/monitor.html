@@ -3607,22 +3607,26 @@
                 const latestState = loadFilterState();
                 const state = { ...latestState, ...stateParam };
                 
+                // 【关键修复】从 _kindOverride 读取过滤器类型（排行/谓词）
+                // _kindOverride 的 key 格式为 'stock:filterId' 或 'bond:filterId'
+                const kindOverride = loadKindOverride();
+                
                 const stockFilters = {
                     // 【新增】大盘条件
                     market_tick_diff_filter: state['stock-market-tick-diff-filter'] === true || state['stock-market-tick-diff-filter'] === 'true',
                     bond_mode: state['stock-bond-filter'] === true || state['stock-bond-filter'] === 'true',
                     topn_industry: parseInt(state['stock-topn-industry']) || 0,
-                    topn_industry_mode: state['stock-topn-industry-mode'] || 'ranking',  // 【新增】
+                    topn_industry_mode: kindOverride['stock:topn_sectors'] || 'ranking',  // 【修复】修正键名
                     topn_industry_pct: parseInt(state['stock-topn-industry-pct']) || 0,
-                    topn_industry_pct_mode: state['stock-topn-industry-pct-mode'] || 'ranking',  // 【新增】
+                    topn_industry_pct_mode: kindOverride['stock:topn_sectors_pct'] || 'ranking',  // 【修复】修正键名
                     topn_window: parseInt(state['stock-topn-window']) || 0,
-                    topn_window_mode: state['stock-topn-window-mode'] || 'ranking',
+                    topn_window_mode: kindOverride['stock:topn_window'] || 'ranking',  // 【修复】修正键名
                     topn_count: parseInt(state['stock-topn-count-rank']) || 0,
-                    topn_count_mode: state['stock-topn-count-rank-mode'] || 'ranking',
+                    topn_count_mode: kindOverride['stock:topn_count'] || 'ranking',  // 【修复】修正键名
                     min1_amount_topn: parseInt(state['stock-min1-amount-topn']) || 0,
-                    min1_amount_topn_mode: state['stock-min1-amount-topn-mode'] || 'ranking',
+                    min1_amount_topn_mode: kindOverride['stock:min1_amount_topn'] || 'ranking',  // 【修复】修正键名
                     stop_duration_lt: parseInt(state['stock-stop-duration-lt']) || 0,
-                    stop_duration_lt_mode: state['stock-stop-duration-lt-mode'] || 'ranking',
+                    stop_duration_lt_mode: kindOverride['stock:stop_duration_lt'] || 'ranking',  // 【修复】修正键名
                 };
                 
                 // 股票涨跌幅区间
@@ -3632,7 +3636,7 @@
                     stockFilters.change_range = {
                         min: stockChangeMin ? parseFloat(stockChangeMin) : null,
                         max: stockChangeMax ? parseFloat(stockChangeMax) : null,
-                        mode: state['stock-change-kind'] || 'ranking'
+                        mode: kindOverride['stock:change_range'] || 'ranking'  // 【修复】修正键名
                     };
                 }
                 
@@ -3643,7 +3647,7 @@
                     stockFilters.min1_change_range = {
                         min: stockMin1ChangeMin ? parseFloat(stockMin1ChangeMin) : null,
                         max: stockMin1ChangeMax ? parseFloat(stockMin1ChangeMax) : null,
-                        mode: state['stock-min1-change-kind'] || 'ranking'
+                        mode: kindOverride['stock:min1_change_range'] || 'ranking'  // 【修复】修正键名
                     };
                 }
                 
@@ -3653,19 +3657,19 @@
                     green_list: state['bond-green-filter'] === true || state['bond-green-filter'] === 'true',
                     // 【修复】仅行业次数前N：checkbox + number 组合
                     bond_topn_industry: parseInt(state['bond-topn-industry']) || 0,
-                    bond_topn_industry_mode: state['bond-topn-industry-mode'] || 'ranking',  // 【新增】
+                    bond_topn_industry_mode: kindOverride['bond:topn_sectors'] || 'ranking',  // 【修复】修正键名
                     bond_topn_industry_pct: parseInt(state['bond-topn-industry-pct']) || 0,
-                    bond_topn_industry_pct_mode: state['bond-topn-industry-pct-mode'] || 'ranking',  // 【新增】
+                    bond_topn_industry_pct_mode: kindOverride['bond:topn_sectors_pct'] || 'ranking',  // 【修复】修正键名
                     topn_amount: parseInt(state['bond-topn-amount']) || 0,
-                    topn_amount_mode: state['bond-topn-amount-mode'] || 'ranking',
+                    topn_amount_mode: kindOverride['bond:topn_amount'] || 'ranking',  // 【修复】修正键名
                     bond_topn_window: parseInt(state['bond-topn-window'] || '0') || 0,
-                    bond_topn_window_mode: state['bond-topn-window-mode'] || 'ranking',
+                    bond_topn_window_mode: kindOverride['bond:topn_window'] || 'ranking',  // 【修复】修正键名
                     bond_topn_count: parseInt(state['bond-topn-count-rank'] || '0') || 0,
-                    bond_topn_count_mode: state['bond-topn-count-rank-mode'] || 'ranking',
+                    bond_topn_count_mode: kindOverride['bond:topn_count'] || 'ranking',  // 【修复】修正键名
                     bond_min1_amount_topn: parseInt(state['bond-min1-amount-topn']) || 0,
-                    bond_min1_amount_topn_mode: state['bond-min1-amount-topn-mode'] || 'ranking',
+                    bond_min1_amount_topn_mode: kindOverride['bond:min1_amount_topn'] || 'ranking',  // 【修复】修正键名
                     stop_duration_lt: parseInt(state['bond-stop-duration-lt']) || 0,
-                    stop_duration_lt_mode: state['bond-stop-duration-lt-mode'] || 'ranking',
+                    stop_duration_lt_mode: kindOverride['bond:stop_duration_lt'] || 'ranking',  // 【修复】修正键名
                 };
                 
                 // 债券涨跌幅区间
@@ -3675,7 +3679,7 @@
                     bondFilters.change_range = {
                         min: bondChangeMin ? parseFloat(bondChangeMin) : null,
                         max: bondChangeMax ? parseFloat(bondChangeMax) : null,
-                        mode: state['bond-change-kind'] || 'ranking'
+                        mode: kindOverride['bond:change_range'] || 'ranking'  // 【修复】修正键名
                     };
                 }
                 
@@ -3686,7 +3690,7 @@
                     bondFilters.min1_change_range = {
                         min: bondMin1ChangeMin ? parseFloat(bondMin1ChangeMin) : null,
                         max: bondMin1ChangeMax ? parseFloat(bondMin1ChangeMax) : null,
-                        mode: state['bond-min1-change-kind'] || 'ranking'
+                        mode: kindOverride['bond:min1_change_range'] || 'ranking'  // 【修复】修正键名
                     };
                 }
                 
@@ -4661,6 +4665,15 @@
             saveKindOverride(_kindOverride);
             console.log(`[FilterKind] ${key}: ${oldKind || 'default'} -> ${kind}, 已保存`);
             console.log(`[FilterKind] 当前覆盖状态:`, JSON.stringify(_kindOverride));
+            // 【根治】过滤器类型变化后，同步更新 monitor_filters，
+            // 确保 backtrace 页面同步时能拿到最新的过滤器类型（排行/谓词）
+            try {
+                if (typeof saveMonitorFiltersForBacktrace === 'function') {
+                    saveMonitorFiltersForBacktrace();
+                }
+            } catch (e) {
+                console.warn('[FilterKind] 同步 monitor_filters 失败:', e);
+            }
             if (typeof window[rerenderFn] === 'function') window[rerenderFn]();
         }
 
