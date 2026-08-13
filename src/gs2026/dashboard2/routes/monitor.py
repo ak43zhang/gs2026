@@ -2247,7 +2247,10 @@ def get_ranking_at_time(asset_type):
 
         )
 
-
+        # 【修复】为股票/债券添加停攻时长
+        if asset_type in ['stock', 'bond'] and data and time_str:
+            actual_date = (date or datetime.now().strftime('%Y%m%d')).replace('-', '')
+            data = _enrich_stop_duration(data, asset_type, actual_date, time_str)
 
         # 【修复】为债券数据添加涨跌幅和行业信息
 
