@@ -3224,6 +3224,10 @@
                         const cls = nv > 0 ? 'change-pct-up' : (nv < 0 ? 'change-pct-down' : '');
                         return `<td class="${cls}">${txt}</td>`;
                     }
+                    case 'stop_duration_str': {
+                        const v = item.stop_duration_str;
+                        return `<td>${v !== undefined && v !== null ? v : '-'}</td>`;
+                    }
                     default:
                         // 未来新增列：直接取item[col.key]
                         return `<td>${item[col.key] !== undefined && item[col.key] !== null ? item[col.key] : '-'}</td>`;
@@ -3292,6 +3296,10 @@
                     else txt = v.toFixed(0);
                     const cls = v > 0 ? 'change-pct-up' : (v < 0 ? 'change-pct-down' : '');
                     return `<td class="${cls}">${txt}</td>`;
+                }
+                case 'stop_duration_str': {
+                    const v = item.stop_duration_str;
+                    return `<td>${v !== undefined && v !== null ? v : '-'}</td>`;
                 }
                 default:
                     return `<td>${item[col.key] !== undefined && item[col.key] !== null ? item[col.key] : '-'}</td>`;
