@@ -1114,6 +1114,14 @@
         /* ===== 打开华泰软件按钮 ===== */
         .btn-open-ht { padding: 8px 20px; background: #ff6b35; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 500; }
         .btn-open-ht:hover { background: #e55a2b; }
+
+        /* ===== 买卖点锚定点按钮样式 ===== */
+        .anchor-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #ccc; background: #fff; }
+        .anchor-dot-white { background: #fff; border-color: #ccc; }
+        .anchor-dot-green { background: #4caf50; border-color: #4caf50; }
+        .anchor-dot-red { background: #f44336; border-color: #f44336; }
+        .anchor-pnl { display: block; font-size: 10px; margin-top: 2px; }
+        .col-fix-anchor { width: 44px; padding: 4px; text-align: center; vertical-align: middle; }
     </style>
 </head>
 <body>
@@ -1279,7 +1287,7 @@
                 <div class="filter-panel" id="stock-filter-panel" style="display:none;top:40px;right:40px;"></div>
             </div>
             <div class="ranking-card" style="position:relative;">
-                <h2 style="display:flex;align-items:center;justify-content:space-between;"><span style="display:flex;align-items:center;gap:4px;">💹 债券上攻排行<span id="bond-industry-tag" class="industry-filter-tag" style="display:none">行业：<span id="bond-industry-name"></span><span class="close-btn" onclick="selectIndustry(null);event.stopPropagation();">✕</span></span></span><span style="display:flex;align-items:center;gap:4px;position:relative;"><span class="filter-settings-btn" id="bond-charts-btn" onclick="showBondChartsModal(event)" title="查看当前榜单所有分时图">📊</span><span class="filter-settings-btn" id="bond-filter-btn" onclick="toggleBondFilterPanel(event)" title="过滤条件">🔍</span><span class="col-settings-btn" onclick="toggleBondColSettings(event)" title="列设置">⚙️</span><span class="refresh-indicator" id="bond-refresh">●</span></span></h2>
+                <h2 style="display:flex;align-items:center;justify-content:space-between;"><span style="display:flex;align-items:center;gap:4px;">💹 债券上攻排行<span id="bond-industry-tag" class="industry-filter-tag" style="display:none">行业：<span id="bond-industry-name"></span><span class="close-btn" onclick="selectIndustry(null);event.stopPropagation();">✕</span></span></span><span style="display:flex;align-items:center;gap:4px;position:relative;"><span class="filter-settings-btn" id="bond-charts-btn" onclick="showBondChartsModal(event)" title="查看当前榜单所有分时图">📊</span><span class="filter-settings-btn" id="bond-filter-btn" onclick="toggleBondFilterPanel(event)" title="过滤条件">🔍</span><span class="filter-settings-btn" id="bond-sell-btn" onclick="toggleBondSellPanel(event)" title="卖点信号">📋</span><span class="filter-settings-btn" id="bond-log-btn" onclick="toggleBondSellLogPanel(event)" title="操作记录">📜</span><span class="col-settings-btn" onclick="toggleBondColSettings(event)" title="列设置">⚙️</span><span class="refresh-indicator" id="bond-refresh">●</span></span></h2>
                 <div class="ranking-scroll" id="bond-ranking"><div class="loading">加载中...</div></div>
                 <!-- 债券列设置面板 -->
                 <div class="col-settings-overlay" id="bond-col-settings-overlay" onclick="closeBondColSettings()"></div>
@@ -1287,6 +1295,12 @@
                 <!-- 债券过滤面板 -->
                 <div class="col-settings-overlay" id="bond-filter-overlay" onclick="closeBondFilterPanel()"></div>
                 <div class="filter-panel" id="bond-filter-panel" style="display:none;top:40px;right:40px;"></div>
+                <!-- 【买卖点】卖点信号配置面板 -->
+                <div class="col-settings-overlay" id="bond-sell-overlay" onclick="closeBondSellPanel()"></div>
+                <div class="filter-panel" id="bond-sell-panel" style="display:none;top:40px;right:40px;"></div>
+                <!-- 【买卖点】操作记录弹层 -->
+                <div class="col-settings-overlay" id="bond-sell-log-overlay" onclick="closeBondSellLogPanel()"></div>
+                <div class="filter-panel" id="bond-sell-log-panel" style="display:none;top:40px;right:40px;max-width:400px;"></div>
             </div>
             <div class="ranking-card" id="industry-card" style="position:relative;">
                 <h2 style="display:flex;align-items:center;justify-content:space-between;"><span style="display:flex;align-items:center;gap:4px;"><span class="collapse-btn" onclick="toggleIndustryCollapse()">◀</span>🏭 行业上攻排行</span><span style="display:flex;align-items:center;gap:4px;position:relative;"><span class="col-settings-btn" onclick="toggleIndustryColSettings(event)" title="列设置">⚙️</span><span class="refresh-indicator" id="industry-refresh">●</span></span></h2>
@@ -3032,6 +3046,10 @@
 
             // 表头
             let h = '<table><thead><tr>';
+            // 【买卖点】债券排行：首列插入"锚定点"
+            if (isBondRanking) {
+                h += '<th class="col-fixed col-fix-anchor" style="width:44px;padding:4px;text-align:center;">锚定点</th>';
+            }
             // 固定列（sticky）
             if (isIndustryRanking) {
                 // 行业排行：只有排名和名称，无代码列
@@ -3378,7 +3396,9 @@
                     // 【新增】债券排行悬停显示分时图
                     const hoverEvents = isBondRanking ?
                         ` onmouseenter="showBondTickPopup('${chartBondCode}', '${chartName}', event)" onmouseleave="hideBondTickPopup()"` : '';
-                    rowHtml = `<tr${trAttr} onclick="showChartModal('${chartStockCode}','${chartBondCode}','${chartName}')"${hoverEvents} style="cursor:pointer;"><td class="col-fixed col-fix-0 ${rc}">${curRank}</td><td class="col-fixed col-fix-1 code">${code}</td><td class="col-fixed col-fix-2">${item.name||'-'}${listBadge}${badge}</td>`;
+                    // 【买卖点】债券排行：首列插入锚定点
+                    const anchorCell = isBondRanking ? renderAnchorCell(code, item, window._bondRankRawData || _rankRawData['bond-ranking']) : '';
+                    rowHtml = `<tr${trAttr} onclick="showChartModal('${chartStockCode}','${chartBondCode}','${chartName}')"${hoverEvents} style="cursor:pointer;">${anchorCell}<td class="col-fixed col-fix-0 ${rc}">${curRank}</td><td class="col-fixed col-fix-1 code">${code}</td><td class="col-fixed col-fix-2">${item.name||'-'}${listBadge}${badge}</td>`;
                 }
 
                 // ===== 数据列 =====
@@ -3968,13 +3988,44 @@
             const stockFiltered = _rankRawData['stock-ranking']
                 ? runPipeline(STOCK_PIPELINE, _rankRawData['stock-ranking']) : [];
             let bondFiltered = [];
+            let bondRaw = [];
             if (_rankRawData['bond-ranking']) {
                 window._bondRankRawData = [..._rankRawData['bond-ranking']];
-                bondFiltered = runPipeline(BOND_PIPELINE, _rankRawData['bond-ranking']);
+                bondRaw = _rankRawData['bond-ranking'];
+                bondFiltered = runPipeline(BOND_PIPELINE, bondRaw);
             }
             const { stockResult, bondResult } = applyIntersection(stockFiltered, bondFiltered);
             renderRanking('stock-ranking', stockResult);
-            renderRanking('bond-ranking', bondResult);
+            // 【买卖点】交集模式债券也要处理锚定行置顶
+            const anchors = loadBuyAnchors();
+            const anchorItems = [], normalItems = [];
+            bondResult.forEach(item => {
+                const code = item.code || item.bond_code;
+                if (anchors.bond[code]) anchorItems.push(item);
+                else normalItems.push(item);
+            });
+            // 算卖点
+            anchorItems.forEach(item => {
+                const code = item.code || item.bond_code;
+                const st = anchors.bond[code];
+                if (st && st.state === 'green') {
+                    const sig = checkBondSellSignal(item, st.anchor, bondRaw);
+                    if (sig.triggered) {
+                        st.state = 'red';
+                        saveBuyAnchors(anchors);
+                        appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+                    }
+                }
+            });
+            anchorItems.sort((a, b) => {
+                const sa = anchors.bond[a.code || a.bond_code].state;
+                const sb = anchors.bond[b.code || b.bond_code].state;
+                if (sa !== sb) return sa === 'red' ? -1 : 1;
+                const ta = anchors.bond[a.code || a.bond_code].anchorTime || '';
+                const tb = anchors.bond[b.code || b.bond_code].anchorTime || '';
+                return tb.localeCompare(ta);
+            });
+            renderRanking('bond-ranking', [...anchorItems, ...normalItems]);
             updateStockFilterBadge();
             updateBondFilterBadge();
             // 交集"出现新成员"→ 播放"中啦"音效（仅交集模式开启时检测，见 SoundFX）
@@ -4358,6 +4409,428 @@
                             apply: (d) => filterByChangeGt(d, 'bond-change-min') },
         };
 
+        // ============================================================
+        // 【买卖点锚定与卖点信号系统】（本期仅债券上攻排行）
+        // 设计文档：docs/10-需求与方案/设计方案/债券股票上攻排行买卖点锚定与卖点信号系统设计方案.md
+        // ============================================================
+        const BUY_ANCHORS_KEY = 'buy_anchors_v1';       // 锚点：当日有效，隔日清除
+        const SELL_SIGNAL_CONFIG_KEY = 'sell_signal_config_v1';  // 卖点条件配置
+        const BUY_SELL_LOG_KEY = 'buy_sell_log_v1';     // 操作记录：历史留存，不清除
+
+        // 获取当前交易日（复用 date-picker 的值；无则用今天）
+        function getAnchorTradeDate() {
+            try {
+                const picker = document.getElementById('date-picker');
+                if (picker && picker.value) return picker.value;  // 格式 2026-08-14
+            } catch (e) {}
+            const d = new Date();
+            const p = n => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+        }
+
+        // 获取操作时刻（实时=挂钟时间；历史回看=选中时间）
+        function getAnchorLogTime() {
+            try {
+                if (typeof getSelectedTime === 'function') {
+                    const t = getSelectedTime();
+                    if (t) return String(t).slice(-8);  // 取 HH:MM:SS
+                }
+            } catch (e) {}
+            const d = new Date();
+            const p = n => String(n).padStart(2, '0');
+            return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+        }
+
+        // ---- 锚点数据读写（含隔日清除）----
+        function loadBuyAnchors() {
+            try {
+                const raw = localStorage.getItem(BUY_ANCHORS_KEY);
+                const today = getAnchorTradeDate();
+                if (!raw) return { tradeDate: today, bond: {} };
+                const obj = JSON.parse(raw);
+                // 隔日自动清除：tradeDate 非今日则重置
+                if (obj.tradeDate !== today) {
+                    const fresh = { tradeDate: today, bond: {} };
+                    localStorage.setItem(BUY_ANCHORS_KEY, JSON.stringify(fresh));
+                    return fresh;
+                }
+                if (!obj.bond) obj.bond = {};
+                return obj;
+            } catch (e) {
+                console.warn('[买卖点] 读取锚点失败:', e);
+                return { tradeDate: getAnchorTradeDate(), bond: {} };
+            }
+        }
+        function saveBuyAnchors(obj) {
+            try {
+                obj.tradeDate = getAnchorTradeDate();
+                localStorage.setItem(BUY_ANCHORS_KEY, JSON.stringify(obj));
+            } catch (e) { console.warn('[买卖点] 保存锚点失败:', e); }
+        }
+
+        // ---- 操作记录读写（历史留存，不清除）----
+        function loadSellLog() {
+            try {
+                const raw = localStorage.getItem(BUY_SELL_LOG_KEY);
+                if (!raw) return { logs: [] };
+                const obj = JSON.parse(raw);
+                if (!obj.logs) obj.logs = [];
+                return obj;
+            } catch (e) {
+                console.warn('[买卖点] 读取操作记录失败:', e);
+                return { logs: [] };
+            }
+        }
+        function saveSellLog(obj) {
+            try { localStorage.setItem(BUY_SELL_LOG_KEY, JSON.stringify(obj)); }
+            catch (e) { console.warn('[买卖点] 保存操作记录失败:', e); }
+        }
+        // 追加一条操作事件（buy/sell/close），旁路扩展，失败不影响主功能
+        function appendSellLog(code, name, type, item, reason) {
+            try {
+                const log = loadSellLog();
+                const today = getAnchorTradeDate();
+                let entry = log.logs.find(l => l.code === code && l.date === today && !l.closed);
+                if (!entry) {
+                    entry = { date: today, code, name: name || code, closed: false, events: [] };
+                    log.logs.push(entry);
+                }
+                entry.events.push({
+                    type,
+                    time: getAnchorLogTime(),
+                    change_pct: parseFloat(item && item.change_pct) || 0,
+                    price: parseFloat(item && item.price) || 0,
+                    ...(reason ? { reason } : {})
+                });
+                if (type === 'close') entry.closed = true;
+                saveSellLog(log);
+            } catch (e) { console.warn('[买卖点] 写入操作记录失败(不影响主功能):', e); }
+        }
+
+        // ---- 卖点条件配置（4条件 + OR/AND，默认OR）----
+        const SELL_CONDITION_DEFS = [
+            { key: 'stop_duration_gt', label: '停攻时长大于(秒)', defThreshold: 300, defEnabled: true },
+            { key: 'drawdown_gt',      label: '涨幅回撤大于(%)',  defThreshold: 2.0, defEnabled: true },
+            { key: 'count_rank_gt',    label: '累计次数排行超过', defThreshold: 10,  defEnabled: false },
+            { key: 'amount_rank_gt',   label: '金额排行超过',     defThreshold: 10,  defEnabled: false },
+        ];
+        function loadSellConfig() {
+            try {
+                const raw = localStorage.getItem(SELL_SIGNAL_CONFIG_KEY);
+                if (raw) {
+                    const obj = JSON.parse(raw);
+                    if (!obj.relation) obj.relation = 'OR';
+                    if (!obj.conditions) obj.conditions = {};
+                    return obj;
+                }
+            } catch (e) {}
+            // 默认配置
+            const conditions = {};
+            SELL_CONDITION_DEFS.forEach(d => {
+                conditions[d.key] = { enabled: d.defEnabled, threshold: d.defThreshold };
+            });
+            return { relation: 'OR', conditions };
+        }
+        function saveSellConfig(cfg) {
+            try { localStorage.setItem(SELL_SIGNAL_CONFIG_KEY, JSON.stringify(cfg)); }
+            catch (e) { console.warn('[买卖点] 保存卖点配置失败:', e); }
+        }
+
+        // ---- 名次计算（基于全量数据降序，1-based）----
+        function getBondRankByField(allData, code, field) {
+            if (!Array.isArray(allData) || allData.length === 0) return 999999;
+            const sorted = [...allData].sort((a, b) =>
+                (parseFloat(b[field]) || 0) - (parseFloat(a[field]) || 0));
+            const idx = sorted.findIndex(x => (x.code || x.bond_code) === code);
+            return idx < 0 ? 999999 : idx + 1;
+        }
+
+        // ---- 卖点判断（OR/AND）----
+        // item: 当前实时数据；anchor: 买点快照；allData: 债券全量数据
+        function checkBondSellSignal(item, anchor, allData) {
+            const cfg = loadSellConfig();
+            const active = SELL_CONDITION_DEFS.filter(d => cfg.conditions[d.key] && cfg.conditions[d.key].enabled);
+            if (active.length === 0) return { triggered: false, reasons: [] };
+
+            const results = [];
+            for (const d of active) {
+                const th = parseFloat(cfg.conditions[d.key].threshold) || 0;
+                let pass = false, detail = '';
+                switch (d.key) {
+                    case 'stop_duration_gt': {
+                        const v = parseFloat(item.stop_duration_seconds);
+                        if (!isNaN(v)) { pass = v > th; detail = `停攻${Math.round(v)}秒>${th}秒`; }
+                        break;
+                    }
+                    case 'drawdown_gt': {
+                        const ap = parseFloat(anchor && anchor.change_pct);
+                        const cp = parseFloat(item.change_pct);
+                        if (!isNaN(ap) && !isNaN(cp)) {
+                            const dd = ap - cp;
+                            pass = dd > th; detail = `回撤${dd.toFixed(2)}%>${th}%`;
+                        }
+                        break;
+                    }
+                    case 'count_rank_gt': {
+                        const rank = getBondRankByField(allData, item.code || item.bond_code, 'count');
+                        pass = rank > th; detail = `次数排名第${rank}>${th}`;
+                        break;
+                    }
+                    case 'amount_rank_gt': {
+                        const rank = getBondRankByField(allData, item.code || item.bond_code, 'amount');
+                        pass = rank > th; detail = `金额排名第${rank}>${th}`;
+                        break;
+                    }
+                }
+                results.push({ pass, detail });
+            }
+            const passed = results.filter(r => r.pass);
+            const triggered = cfg.relation === 'AND'
+                ? (passed.length === active.length)
+                : (passed.length > 0);
+            return { triggered, reasons: passed.map(r => r.detail) };
+        }
+
+        // ---- 状态切换：白→绿→白 / 红→白（点击锚定点按钮）----
+        function toggleBondAnchor(code, event) {
+            if (event) { event.stopPropagation(); }  // 阻止触发行的分时图弹窗
+            const anchors = loadBuyAnchors();
+            const rawData = window._bondRankRawData || _rankRawData['bond-ranking'] || [];
+            const item = rawData.find(x => (x.code || x.bond_code) === code);
+            const cur = anchors.bond[code];
+            if (!cur) {
+                // 白 → 绿：锚定买点，记录快照
+                if (!item) { console.warn('[买卖点] 未找到标的数据:', code); return; }
+                anchors.bond[code] = {
+                    state: 'green',
+                    anchorTime: getAnchorLogTime(),
+                    anchor: {
+                        change_pct: parseFloat(item.change_pct) || 0,
+                        price: parseFloat(item.price) || 0,
+                        count: parseInt(item.count) || 0,
+                        window_count: parseInt(item.window_count) || 0,
+                        amount: parseFloat(item.amount) || 0,
+                        stop_duration_seconds: parseFloat(item.stop_duration_seconds) || 0,
+                        min1_change_pct: parseFloat(item.min1_change_pct) || 0,
+                        min1_amount: parseFloat(item.min1_amount) || 0
+                    }
+                };
+                saveBuyAnchors(anchors);
+                appendSellLog(code, item.name, 'buy', item);
+            } else {
+                // 绿/红 → 白：手动解除
+                appendSellLog(code, (item && item.name) || code, 'close', item || cur.anchor);
+                delete anchors.bond[code];
+                saveBuyAnchors(anchors);
+            }
+            rerenderBondRanking();
+        }
+
+        // ---- 渲染锚定点按钮单元格 ----
+        function renderAnchorCell(code, item, allData) {
+            const anchors = loadBuyAnchors();
+            const st = anchors.bond[code];
+            let dotClass = 'anchor-dot-white', title = '点击标记买点';
+            let floatPnl = '';
+            if (st) {
+                if (st.state === 'green') {
+                    dotClass = 'anchor-dot-green';
+                    // 浮盈亏 = 当前涨幅 - 买点涨幅
+                    if (item) {
+                        const pnl = (parseFloat(item.change_pct) || 0) - (parseFloat(st.anchor.change_pct) || 0);
+                        const pcls = pnl > 0 ? 'change-pct-up' : (pnl < 0 ? 'change-pct-down' : '');
+                        const ptxt = (pnl > 0 ? '+' : '') + pnl.toFixed(2) + '%';
+                        floatPnl = `<span class="anchor-pnl ${pcls}">${ptxt}</span>`;
+                        title = `买点涨幅${st.anchor.change_pct.toFixed(2)}% @ ${st.anchorTime}｜浮盈亏${ptxt}`;
+                    }
+                } else if (st.state === 'red') {
+                    dotClass = 'anchor-dot-red';
+                    const sig = item ? checkBondSellSignal(item, st.anchor, allData) : { reasons: [] };
+                    title = `卖点触发：${sig.reasons.join('；') || '(条件已变化)'}｜点击解除`;
+                }
+            }
+            const escCode = String(code).replace(/'/g, "\\'");
+            return `<td class="col-fixed col-fix-anchor" onclick="toggleBondAnchor('${escCode}', event)" title="${title}" style="cursor:pointer;text-align:center;">`
+                + `<span class="anchor-dot ${dotClass}"></span>${floatPnl}</td>`;
+        }
+
+        // ---- 卖点信号配置面板（P2）----
+        function toggleBondSellPanel(e) {
+            if (e) e.stopPropagation();
+            const panel = document.getElementById('bond-sell-panel');
+            const overlay = document.getElementById('bond-sell-overlay');
+            if (!panel || !overlay) return;
+            const showing = panel.style.display !== 'none';
+            if (showing) {
+                closeBondSellPanel();
+            } else {
+                renderBondSellPanel();
+                panel.style.display = 'block';
+                overlay.style.display = 'block';
+            }
+        }
+        function closeBondSellPanel() {
+            const panel = document.getElementById('bond-sell-panel');
+            const overlay = document.getElementById('bond-sell-overlay');
+            if (panel) panel.style.display = 'none';
+            if (overlay) overlay.style.display = 'none';
+        }
+        function updateBondSellBadge() {
+            const cfg = loadSellConfig();
+            const activeCount = SELL_CONDITION_DEFS.filter(d => cfg.conditions[d.key] && cfg.conditions[d.key].enabled).length;
+            const btn = document.getElementById('bond-sell-btn');
+            if (btn) {
+                btn.innerHTML = activeCount > 0 ? `📋<span class="filter-badge">${activeCount}</span>` : '📋';
+            }
+        }
+        function renderBondSellPanel() {
+            const panel = document.getElementById('bond-sell-panel');
+            if (!panel) return;
+            const cfg = loadSellConfig();
+            let html = '<div style="padding:10px;max-height:300px;overflow-y:auto;">';
+            html += '<h4 style="margin:0 0 10px 0;">卖点信号条件</h4>';
+            // OR/AND 切换
+            html += '<div style="margin-bottom:10px;">';
+            html += '<label style="margin-right:10px;"><input type="radio" name="sell-relation" value="OR" ' + (cfg.relation === 'OR' ? 'checked' : '') + ' onchange="setSellRelation('OR')"> 任一满足（OR）</label>';
+            html += '<label><input type="radio" name="sell-relation" value="AND" ' + (cfg.relation === 'AND' ? 'checked' : '') + ' onchange="setSellRelation('AND')"> 全部满足（AND）</label>';
+            html += '</div>';
+            // 4个条件
+            SELL_CONDITION_DEFS.forEach(d => {
+                const c = cfg.conditions[d.key] || { enabled: d.defEnabled, threshold: d.defThreshold };
+                html += '<div style="margin-bottom:8px;padding:6px;border:1px solid #eee;border-radius:4px;">';
+                html += '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;">';
+                html += '<input type="checkbox" ' + (c.enabled ? 'checked' : '') + ' onchange="toggleSellCondition(' + "'" + d.key + "'" + ',this.checked)">';
+                html += '<span style="flex:1;">' + d.label + '</span>';
+                html += '<input type="number" value="' + c.threshold + '" style="width:60px;" onchange="setSellThreshold(' + "'" + d.key + "'" + ',this.value)">';
+                html += '</label>';
+                html += '</div>';
+            });
+            html += '<div style="margin-top:10px;text-align:right;">';
+            html += '<button onclick="resetSellConfig()" style="margin-right:8px;">重置默认</button>';
+            html += '<button onclick="closeBondSellPanel()">关闭</button>';
+            html += '</div>';
+            html += '</div>';
+            panel.innerHTML = html;
+        }
+        function setSellRelation(rel) {
+            const cfg = loadSellConfig();
+            cfg.relation = rel;
+            saveSellConfig(cfg);
+            updateBondSellBadge();
+            rerenderBondRanking();
+        }
+        function toggleSellCondition(key, enabled) {
+            const cfg = loadSellConfig();
+            if (!cfg.conditions[key]) cfg.conditions[key] = { enabled: false, threshold: SELL_CONDITION_DEFS.find(d => d.key === key).defThreshold };
+            cfg.conditions[key].enabled = enabled;
+            saveSellConfig(cfg);
+            updateBondSellBadge();
+            rerenderBondRanking();
+        }
+        function setSellThreshold(key, val) {
+            const cfg = loadSellConfig();
+            if (!cfg.conditions[key]) cfg.conditions[key] = { enabled: false, threshold: SELL_CONDITION_DEFS.find(d => d.key === key).defThreshold };
+            cfg.conditions[key].threshold = parseFloat(val) || 0;
+            saveSellConfig(cfg);
+            rerenderBondRanking();
+        }
+        function resetSellConfig() {
+            const conditions = {};
+            SELL_CONDITION_DEFS.forEach(d => {
+                conditions[d.key] = { enabled: d.defEnabled, threshold: d.defThreshold };
+            });
+            const cfg = { relation: 'OR', conditions };
+            saveSellConfig(cfg);
+            renderBondSellPanel();
+            updateBondSellBadge();
+            rerenderBondRanking();
+        }
+
+        // ---- 操作记录查看弹层（P4）----
+        function toggleBondSellLogPanel(e) {
+            if (e) e.stopPropagation();
+            const panel = document.getElementById('bond-sell-log-panel');
+            const overlay = document.getElementById('bond-sell-log-overlay');
+            if (!panel || !overlay) return;
+            const showing = panel.style.display !== 'none';
+            if (showing) {
+                closeBondSellLogPanel();
+            } else {
+                renderBondSellLogPanel();
+                panel.style.display = 'block';
+                overlay.style.display = 'block';
+            }
+        }
+        function closeBondSellLogPanel() {
+            const panel = document.getElementById('bond-sell-log-panel');
+            const overlay = document.getElementById('bond-sell-log-overlay');
+            if (panel) panel.style.display = 'none';
+            if (overlay) overlay.style.display = 'none';
+        }
+        function renderBondSellLogPanel() {
+            const panel = document.getElementById('bond-sell-log-panel');
+            if (!panel) return;
+            const log = loadSellLog();
+            let html = '<div style="padding:10px;max-height:400px;overflow-y:auto;">';
+            html += '<h4 style="margin:0 0 10px 0;">操作记录</h4>';
+            if (!log.logs || log.logs.length === 0) {
+                html += '<div style="color:#999;padding:20px;text-align:center;">暂无记录</div>';
+            } else {
+                // 按日期分组
+                const byDate = {};
+                log.logs.forEach(entry => {
+                    const d = entry.date || '未知日期';
+                    if (!byDate[d]) byDate[d] = [];
+                    byDate[d].push(entry);
+                });
+                Object.keys(byDate).sort().reverse().forEach(date => {
+                    html += '<div style="margin-bottom:12px;border-bottom:1px solid #eee;padding-bottom:8px;">';
+                    html += '<div style="font-weight:bold;color:#333;margin-bottom:6px;">' + date + '</div>';
+                    byDate[date].forEach(entry => {
+                        html += '<div style="margin-bottom:8px;padding:6px;background:#f9f9f9;border-radius:4px;">';
+                        html += '<div style="font-weight:bold;">' + (entry.name || entry.code) + ' <span style="color:#666;font-size:12px;">' + entry.code + '</span></div>';
+                        if (entry.events && entry.events.length > 0) {
+                            html += '<div style="margin-top:4px;font-size:12px;">';
+                            entry.events.forEach(ev => {
+                                const icon = ev.type === 'buy' ? '🟢' : (ev.type === 'sell' ? '🔴' : '⚪');
+                                const label = ev.type === 'buy' ? '买入' : (ev.type === 'sell' ? '卖点' : '离场');
+                                html += '<div style="margin:2px 0;">' + icon + ' ' + label + ' ' + ev.time;
+                                html += ' 涨幅' + (ev.change_pct > 0 ? '+' : '') + ev.change_pct.toFixed(2) + '%';
+                                html += ' 现价' + ev.price.toFixed(2);
+                                if (ev.reason) html += ' <span style="color:#999;">(' + ev.reason + ')</span>';
+                                html += '</div>';
+                            });
+                            // 计算本轮持有统计
+                            const buyEv = entry.events.find(e => e.type === 'buy');
+                            const closeEv = entry.events.find(e => e.type === 'close');
+                            if (buyEv && closeEv) {
+                                const holdPct = closeEv.change_pct - buyEv.change_pct;
+                                const holdMin = ((new Date('2000-01-01T' + closeEv.time) - new Date('2000-01-01T' + buyEv.time)) / 60000);
+                                html += '<div style="margin-top:4px;padding-top:4px;border-top:1px dashed #ddd;color:#666;">';
+                                html += '持有' + (holdMin > 0 ? holdMin.toFixed(0) + '分钟' : '—') + '，';
+                                html += '盈亏' + (holdPct >= 0 ? '+' : '') + holdPct.toFixed(2) + '%';
+                                html += '</div>';
+                            }
+                            html += '</div>';
+                        }
+                        html += '</div>';
+                    });
+                    html += '</div>';
+                });
+            }
+            html += '<div style="margin-top:10px;text-align:right;">';
+            html += '<button onclick="clearSellLog()" style="margin-right:8px;color:#c00;">清空记录</button>';
+            html += '<button onclick="closeBondSellLogPanel()">关闭</button>';
+            html += '</div>';
+            html += '</div>';
+            panel.innerHTML = html;
+        }
+        function clearSellLog() {
+            if (!confirm('确定清空所有操作记录？')) return;
+            try { localStorage.removeItem(BUY_SELL_LOG_KEY); } catch (e) {}
+            renderBondSellLogPanel();
+        }
+
         function rerenderBondRanking() {
             const rawData = _rankRawData['bond-ranking'];
             if (!rawData) {
@@ -4367,21 +4840,117 @@
             }
             // 每次更新全量原始数据（金额随时间点变化，必须同步更新）
             window._bondRankRawData = [...rawData];
-            // 【显示全部】跳过所有过滤（含交集），直接渲染全量
+            // 【显示全部】跳过所有过滤（含交集），直接渲染全量（锚定行置顶）
             if (_showAllMode) {
-                renderRanking('bond-ranking', rawData);
+                // 【买卖点】显示全部模式也要处理锚定行置顶
+                const anchors = loadBuyAnchors();
+                const anchorItems = [], normalItems = [];
+                rawData.forEach(item => {
+                    const code = item.code || item.bond_code;
+                    if (anchors.bond[code]) anchorItems.push(item);
+                    else normalItems.push(item);
+                });
+                // 算卖点 + 排序
+                anchorItems.forEach(item => {
+                    const code = item.code || item.bond_code;
+                    const st = anchors.bond[code];
+                    if (st && st.state === 'green') {
+                        const sig = checkBondSellSignal(item, st.anchor, rawData);
+                        if (sig.triggered) {
+                            st.state = 'red';
+                            saveBuyAnchors(anchors);
+                            appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+                        }
+                    }
+                });
+                anchorItems.sort((a, b) => {
+                    const sa = anchors.bond[a.code || a.bond_code].state;
+                    const sb = anchors.bond[b.code || b.bond_code].state;
+                    if (sa !== sb) return sa === 'red' ? -1 : 1;
+                    const ta = anchors.bond[a.code || a.bond_code].anchorTime || '';
+                    const tb = anchors.bond[b.code || b.bond_code].anchorTime || '';
+                    return tb.localeCompare(ta);
+                });
+                renderRanking('bond-ranking', [...anchorItems, ...normalItems]);
                 updateBondFilterBadge();
                 return;
             }
-            // 【债模式】债券榜展示全部数据
+            // 【债模式】债券榜展示全部数据（锚定行置顶）
             if (_showBondOnlyMode) {
-                renderRanking('bond-ranking', rawData);
+                // 【买卖点】债模式也要处理锚定行置顶
+                const anchors = loadBuyAnchors();
+                const anchorItems = [], normalItems = [];
+                rawData.forEach(item => {
+                    const code = item.code || item.bond_code;
+                    if (anchors.bond[code]) anchorItems.push(item);
+                    else normalItems.push(item);
+                });
+                // 算卖点 + 排序
+                anchorItems.forEach(item => {
+                    const code = item.code || item.bond_code;
+                    const st = anchors.bond[code];
+                    if (st && st.state === 'green') {
+                        const sig = checkBondSellSignal(item, st.anchor, rawData);
+                        if (sig.triggered) {
+                            st.state = 'red';
+                            saveBuyAnchors(anchors);
+                            appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+                        }
+                    }
+                });
+                anchorItems.sort((a, b) => {
+                    const sa = anchors.bond[a.code || a.bond_code].state;
+                    const sb = anchors.bond[b.code || b.bond_code].state;
+                    if (sa !== sb) return sa === 'red' ? -1 : 1;
+                    const ta = anchors.bond[a.code || a.bond_code].anchorTime || '';
+                    const tb = anchors.bond[b.code || b.bond_code].anchorTime || '';
+                    return tb.localeCompare(ta);
+                });
+                renderRanking('bond-ranking', [...anchorItems, ...normalItems]);
                 updateBondFilterBadge();
                 return;
             }
             if (_intersectionMode) { refreshBothWithIntersection(); return; }
             const filtered = runPipeline(BOND_PIPELINE, rawData);
-            renderRanking('bond-ranking', filtered);
+            // 【买卖点】处理锚定行：分离 + 算卖点 + 置顶免过滤
+            const anchors = loadBuyAnchors();
+            const anchorCodes = Object.keys(anchors.bond || {});
+            const anchorItems = [];
+            const normalItems = [];
+            filtered.forEach(item => {
+                const code = item.code || item.bond_code;
+                if (anchors.bond[code]) {
+                    // 锚定行：用实时数据更新
+                    anchorItems.push(item);
+                } else {
+                    normalItems.push(item);
+                }
+            });
+            // 对绿色锚定行算卖点，满足则升级为红色
+            anchorItems.forEach(item => {
+                const code = item.code || item.bond_code;
+                const st = anchors.bond[code];
+                if (st && st.state === 'green') {
+                    const sig = checkBondSellSignal(item, st.anchor, rawData);
+                    if (sig.triggered) {
+                        st.state = 'red';
+                        saveBuyAnchors(anchors);
+                        appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+                    }
+                }
+            });
+            // 置顶排序：红在前、绿在后；同色按锚定时间倒序
+            anchorItems.sort((a, b) => {
+                const sa = anchors.bond[a.code || a.bond_code].state;
+                const sb = anchors.bond[b.code || b.bond_code].state;
+                if (sa !== sb) return sa === 'red' ? -1 : 1;
+                const ta = anchors.bond[a.code || a.bond_code].anchorTime || '';
+                const tb = anchors.bond[b.code || b.bond_code].anchorTime || '';
+                return tb.localeCompare(ta);  // 时间倒序
+            });
+            // 合并：锚定行置顶 + 普通行
+            const finalData = [...anchorItems, ...normalItems];
+            renderRanking('bond-ranking', finalData);
             updateBondFilterBadge();
         }
 
@@ -6506,6 +7075,8 @@
         // 初始化声音图标
         document.addEventListener('DOMContentLoaded', function() {
             updateBpSoundIcon();
+            // 【买卖点】初始化卖点信号角标
+            updateBondSellBadge();
             // 恢复持久化的过滤条件（转债/前N行业/前N次数/金额/绿名单）
             setTimeout(function() { try { restoreFilterState(); } catch (e) { console.warn('restoreFilterState failed', e); } }, 300);
         });
