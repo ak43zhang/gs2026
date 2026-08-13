@@ -4704,8 +4704,8 @@
             html += '<h4 style="margin:0 0 10px 0;">卖点信号条件</h4>';
             // OR/AND 切换
             html += '<div style="margin-bottom:10px;">';
-            html += '<label style="margin-right:10px;"><input type="radio" name="sell-relation" value="OR" ' + (cfg.relation === 'OR' ? 'checked' : '') + ' onchange="setSellRelation('OR')"> 任一满足（OR）</label>';
-            html += '<label><input type="radio" name="sell-relation" value="AND" ' + (cfg.relation === 'AND' ? 'checked' : '') + ' onchange="setSellRelation('AND')"> 全部满足（AND）</label>';
+            html += '<label style="margin-right:10px;"><input type="radio" name="sell-relation" value="OR" ' + (cfg.relation === 'OR' ? 'checked' : '') + ' onchange="setSellRelation(' + "'" + 'OR' + "'" + ')"> 任一满足（OR）</label>';
+            html += '<label><input type="radio" name="sell-relation" value="AND" ' + (cfg.relation === 'AND' ? 'checked' : '') + ' onchange="setSellRelation(' + "'" + 'AND' + "'" + ')"> 全部满足（AND）</label>';
             html += '</div>';
             // 4个条件
             SELL_CONDITION_DEFS.forEach(d => {
