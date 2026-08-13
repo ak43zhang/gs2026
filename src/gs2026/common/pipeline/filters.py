@@ -433,16 +433,50 @@ class Min1ChangeRangeFilter(Filter):
         """predicate 模式使用：注入全部原始数据"""
         self._full_data = full_data
     
+    def apply(self, data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        if not self.is_active():
+            return data
+        if self.mode == 'predicate' and self._full_data is not None:
+            codes = self._filter(self._full_data)
+        else:
+            codes = self._filter(data)
+        return [item for item in data if item['code'] in codes]
+
+
+class StopDurationLtFilter(Filter):
+    """停攻时长小于阈值过滤器（股票/债券通用）
+    
+    保留 stop_duration_seconds < threshold 的项。threshold<=0 时不激活。
+    业务：只看近期仍在活跃上攻的标的（停攻时间短）。
+    stop_duration_seconds 为 None/缺失的项视为不满足（排除）。
+    
+    支持两种模式：
+    - ranking（默认）: 基于输入数据（候选池S）做阈值判断
+    - predicate: 基于全部原始数据(full_data)做阈值判断
+    """
+    kind = 'ranking'
+    
+    def __init__(self, threshold: int = 0, mode: str = 'ranking'):
+        self.threshold = threshold
+        self.mode = mode
+        self._full_data = None
+    
+    def is_active(self) -> bool:
+        return self.threshold is not None and self.threshold > 0
+    
+    def set_full_data(self, full_data: List[Dict[str, Any]]):
+        """predicate 模式使用：注入全部原始数据"""
+        self._full_data = full_data
+    
     def _filter(self, source: List[Dict[str, Any]]) -> set:
-        """从 source 中筛选 min1_change_pct 在区间内的项，返回 code 集合"""
+        """从 source 中筛选 stop_duration_seconds < threshold 的项，返回 code 集合"""
         result = set()
         for item in source:
-            val = _to_float(item.get('min1_change_pct', 0))
-            if self.min_val is not None and val < self.min_val:
-                continue
-            if self.max_val is not None and val > self.max_val:
-                continue
-            result.add(item['code'])
+            sec = item.get('stop_duration_seconds')
+            if sec is None or sec == '':
+                continue  # 无停攻数据视为不满足
+            if _to_float(sec) < self.threshold:
+                result.add(item['code'])
         return result
     
     def apply(self, data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

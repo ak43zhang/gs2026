@@ -42,6 +42,10 @@ class FilterConfig:
     stock_market_tick_diff_filter: bool = False   # 启用股票大盘Tick差过滤
     stock_market_tick_diff_threshold: float = 0.0  # 股票大盘Tick差阈值
 
+    # 【新增】股票停攻时长条件
+    stock_stop_duration_lt: int = 0            # 停攻时长小于N秒，0=不启用
+    stock_stop_duration_lt_mode: str = 'ranking'
+
     # ===== 债券过滤配置 =====
     bond_industry: Optional[str] = None        # 行业联动
     bond_green_list: bool = False              # 隐藏绿名单
@@ -71,6 +75,10 @@ class FilterConfig:
     # 【新增】债券大盘条件
     bond_market_tick_diff_filter: bool = False   # 启用债券大盘Tick差过滤
     bond_market_tick_diff_threshold: float = 0.0  # 债券大盘Tick差阈值
+
+    # 【新增】债券停攻时长条件
+    bond_stop_duration_lt: int = 0             # 停攻时长小于N秒，0=不启用
+    bond_stop_duration_lt_mode: str = 'ranking'
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'FilterConfig':
@@ -142,6 +150,9 @@ class FilterConfig:
             # 【新增】股票大盘条件
             stock_market_tick_diff_filter=_bool('stock_market_tick_diff_filter'),
             stock_market_tick_diff_threshold=_float('stock_market_tick_diff_threshold', default=0.0),
+            # 【新增】股票停攻时长条件
+            stock_stop_duration_lt=_int('stock_stop_duration_lt', 'stop_duration_lt'),
+            stock_stop_duration_lt_mode=_mode('stock_stop_duration_lt_mode', 'stop_duration_lt_mode'),
             # 债券
             bond_industry=_str('bond_industry'),
             bond_green_list=_bool('bond_green_list', 'green_list'),
@@ -170,6 +181,9 @@ class FilterConfig:
             # 【新增】债券大盘条件
             bond_market_tick_diff_filter=_bool('bond_market_tick_diff_filter'),
             bond_market_tick_diff_threshold=_float('bond_market_tick_diff_threshold', default=0.0),
+            # 【新增】债券停攻时长条件
+            bond_stop_duration_lt=_int('bond_stop_duration_lt', 'stop_duration_lt'),
+            bond_stop_duration_lt_mode=_mode('bond_stop_duration_lt_mode', 'stop_duration_lt_mode'),
         )
 
     def to_dict(self) -> Dict[str, Any]:
@@ -199,6 +213,9 @@ class FilterConfig:
             # 【新增】股票大盘条件
             'stock_market_tick_diff_filter': self.stock_market_tick_diff_filter,
             'stock_market_tick_diff_threshold': self.stock_market_tick_diff_threshold,
+            # 【新增】股票停攻时长条件
+            'stock_stop_duration_lt': self.stock_stop_duration_lt,
+            'stock_stop_duration_lt_mode': self.stock_stop_duration_lt_mode,
             'bond_industry': self.bond_industry,
             'bond_green_list': self.bond_green_list,
             'bond_topn_sectors': self.bond_topn_sectors,
@@ -224,6 +241,9 @@ class FilterConfig:
             # 【新增】债券大盘条件
             'bond_market_tick_diff_filter': self.bond_market_tick_diff_filter,
             'bond_market_tick_diff_threshold': self.bond_market_tick_diff_threshold,
+            # 【新增】债券停攻时长条件
+            'bond_stop_duration_lt': self.bond_stop_duration_lt,
+            'bond_stop_duration_lt_mode': self.bond_stop_duration_lt_mode,
         }
 
     def is_stock_filter_active(self) -> bool:
@@ -243,6 +263,8 @@ class FilterConfig:
             # 【修改】1分钟涨幅区间：min 或 max 任一不为 None 即激活
             self.stock_min1_change_min is not None,
             self.stock_min1_change_max is not None,
+            # 【新增】停攻时长
+            self.stock_stop_duration_lt > 0,
         ])
 
     def is_bond_filter_active(self) -> bool:
@@ -262,4 +284,6 @@ class FilterConfig:
             # 【修改】涨跌幅区间：min 或 max 任一不为 None 即激活
             self.bond_change_min is not None,
             self.bond_change_max is not None,
+            # 【新增】停攻时长
+            self.bond_stop_duration_lt > 0,
         ])

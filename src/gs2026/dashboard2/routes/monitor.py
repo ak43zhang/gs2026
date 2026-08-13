@@ -507,6 +507,59 @@ _rank_incremental = {}       # { 'stock:20260706': { code: {'name':x, 'count':n}
 _rank_last_time = {}         # { 'stock:20260706': '09:32:06' }
 
 
+# ====== 停攻时长计算（扣除午休 11:30-13:00）======
+_LUNCH_START_SEC = 11 * 3600 + 30 * 60   # 41400  11:30:00
+_LUNCH_END_SEC = 13 * 3600               # 46800  13:00:00
+_LUNCH_SECONDS = _LUNCH_END_SEC - _LUNCH_START_SEC  # 5400
+
+
+def _time_to_seconds(t: str) -> int:
+    """'HH:MM:SS' -> 当日秒数。异常返回0"""
+    try:
+        parts = str(t).split(':')
+        return int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
+    except Exception:
+        return 0
+
+
+def _trading_seconds_between(last_time: str, current_time: str) -> int:
+    """计算 last_time 到 current_time 的交易秒数（扣除午休 11:30-13:00）
+
+    规则:
+    - 基础差 = current - last（自然秒数）
+    - last 落在午休内 -> 从 13:00 起算
+    - current 落在午休内 -> 算到 11:30 为止
+    - 完整跨越午休 -> 扣除 5400 秒
+    """
+    if not last_time or not current_time:
+        return 0
+    t_last = _time_to_seconds(last_time)
+    t_cur = _time_to_seconds(current_time)
+    # 规整到交易时间边界
+    if _LUNCH_START_SEC <= t_last < _LUNCH_END_SEC:
+        t_last = _LUNCH_END_SEC
+    if _LUNCH_START_SEC <= t_cur < _LUNCH_END_SEC:
+        t_cur = _LUNCH_START_SEC
+    gap = t_cur - t_last
+    # 完整跨越午休，扣除90分钟
+    if t_last < _LUNCH_START_SEC and t_cur >= _LUNCH_END_SEC:
+        gap -= _LUNCH_SECONDS
+    return max(0, gap)
+
+
+def _format_stop_duration(seconds: int) -> str:
+    """秒 -> '11分18秒' / '45秒' / '1时05分'"""
+    seconds = int(seconds) if seconds else 0
+    if seconds < 60:
+        return f"{seconds}秒"
+    if seconds < 3600:
+        m, s = divmod(seconds, 60)
+        return f"{m}分{s}秒"
+    h, rem = divmod(seconds, 3600)
+    m = rem // 60
+    return f"{h}时{m:02d}分"
+
+
 def _get_ranking_fast(asset_type, date, time_str, limit=0):
     """
     通用增量排行查询（stock/bond共用）
@@ -528,24 +581,28 @@ def _get_ranking_fast(asset_type, date, time_str, limit=0):
 
     if counters is not None and last_time and time_str > last_time:
         # ✅ 路径1: 时间前进 → 增量查询（~10ms）
-        sql = text(f"SELECT code, name FROM {table} WHERE time > :last AND time <= :current")
+        # 【停攻时长】SELECT 增加 time，进榜 code 更新 last_attack_time
+        sql = text(f"SELECT code, name, time FROM {table} WHERE time > :last AND time <= :current ORDER BY time")
         with engine.connect() as conn:
             rows = conn.execute(sql, {'last': last_time, 'current': time_str}).fetchall()
         for r in rows:
-            code, name = r[0], r[1]
+            code, name, t = r[0], r[1], r[2]
             if code in counters:
                 counters[code]['count'] += 1
+                counters[code]['last_attack_time'] = t   # 更新为最近进榜tick
             else:
-                counters[code] = {'name': name, 'count': 1}
+                counters[code] = {'name': name, 'count': 1, 'last_attack_time': t}
+            # 未进榜 code: last_attack_time 保持不变（满足"用上一个时间"）
     else:
         # ⚠️ 路径2: 后退/首次/重启 → 全量重建（~300ms）
+        # 【停攻时长】增加 MAX(time) as last_attack_time（同一次 GROUP BY，零额外开销）
         sql = text(f"""
-            SELECT code, name, COUNT(*) as cnt FROM {table}
+            SELECT code, name, COUNT(*) as cnt, MAX(time) as last_attack_time FROM {table}
             WHERE time <= :time_str GROUP BY code, name
         """)
         with engine.connect() as conn:
             rows = conn.execute(sql, {'time_str': time_str}).fetchall()
-        counters = {r[0]: {'name': r[1], 'count': r[2]} for r in rows}
+        counters = {r[0]: {'name': r[1], 'count': r[2], 'last_attack_time': r[3]} for r in rows}
 
     # 更新缓存
     _rank_incremental[cache_key] = counters
@@ -555,8 +612,72 @@ def _get_ranking_fast(asset_type, date, time_str, limit=0):
     sorted_items = sorted(counters.items(), key=lambda x: -x[1]['count'])
     if limit:
         sorted_items = sorted_items[:limit]
-    return [{'code': code, 'name': v['name'], 'count': v['count'], 'rank': i + 1}
-            for i, (code, v) in enumerate(sorted_items)]
+    result = []
+    for i, (code, v) in enumerate(sorted_items):
+        last_t = v.get('last_attack_time')
+        gap = _trading_seconds_between(last_t, time_str) if last_t else 0
+        result.append({
+            'code': code, 'name': v['name'], 'count': v['count'], 'rank': i + 1,
+            'last_attack_time': last_t,
+            'stop_duration_seconds': gap,
+            'stop_duration_str': _format_stop_duration(gap),
+        })
+    return result
+
+
+
+def _enrich_stop_duration(data, asset_type, date, time_str=None):
+    """为榜单数据补充停攻时长字段（实时模式用）
+
+    用一次 GROUP BY MAX(time) 批量查询榜单内所有 code 的最后进榜时间，
+    与 _get_ranking_fast 的路径2口径一致，效率一致（单次查询）。
+
+    Args:
+        data: 榜单列表（每项含 code）
+        asset_type: 'stock' | 'bond'
+        date: 日期（YYYYMMDD 或 YYYY-MM-DD）
+        time_str: 参考时间点（None 用 top30 表最新时间）
+    """
+    if not data:
+        return data
+    from sqlalchemy import text
+    try:
+        engine = _get_shared_engine()
+        prefix = 'gp' if asset_type == 'stock' else 'zq'
+        table = f"monitor_{prefix}_top30_{date.replace('-', '')}"
+        with engine.connect() as conn:
+            # 参考时间：无 time_str 用表内最新时间
+            ref_time = time_str
+            if not ref_time:
+                row = conn.execute(text(f"SELECT MAX(time) FROM {table}")).fetchone()
+                ref_time = row[0] if row and row[0] else None
+            if not ref_time:
+                # 无数据，填默认
+                for item in data:
+                    item['last_attack_time'] = None
+                    item['stop_duration_seconds'] = 0
+                    item['stop_duration_str'] = '-'
+                return data
+            # 批量查询每个 code 的 MAX(time)（<= ref_time）
+            sql = text(f"""
+                SELECT code, MAX(time) as last_attack_time FROM {table}
+                WHERE time <= :ref GROUP BY code
+            """)
+            rows = conn.execute(sql, {'ref': ref_time}).fetchall()
+            last_map = {r[0]: r[1] for r in rows}
+        for item in data:
+            code = item.get('code')
+            last_t = last_map.get(code)
+            gap = _trading_seconds_between(last_t, ref_time) if last_t else 0
+            item['last_attack_time'] = last_t
+            item['stop_duration_seconds'] = gap
+            item['stop_duration_str'] = _format_stop_duration(gap) if last_t else '-'
+    except Exception as e:
+        logger.warning(f"[停攻时长] 补充失败 ({asset_type}): {e}")
+        for item in data:
+            item.setdefault('stop_duration_seconds', 0)
+            item.setdefault('stop_duration_str', '-')
+    return data
 
 
 def _get_change_pct_batch(date: str, time_str: str, stock_codes: list) -> dict:
@@ -1806,6 +1927,9 @@ def get_stock_ranking():
 
         data = _enrich_change_pct_and_main_net(data, actual_date)
 
+        # 【停攻时长】实时模式补充停攻时长
+        data = _enrich_stop_duration(data, 'stock', actual_date, None)
+
 
 
         # 标记红名单
@@ -1949,6 +2073,10 @@ def get_bond_ranking():
         # 【新增】标记3秒时间区间内的实时上攻数据并排序
 
         data = _mark_and_sort_realtime_attacks(data, actual_date, time_str)
+
+        # 【停攻时长】实时模式补充停攻时长（时间轴模式已在_get_ranking_fast中计算）
+        if not time_str:
+            data = _enrich_stop_duration(data, 'bond', actual_date, query_time)
 
         # 【修复】格式化价格为2位小数字符串，避免前端精度问题
         for item in data:

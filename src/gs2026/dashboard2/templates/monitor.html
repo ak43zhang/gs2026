@@ -2311,6 +2311,7 @@
             { key: 'change_pct',      label: '涨跌幅',   sortable: true, default: true },
             { key: 'price',           label: '现价',     sortable: true, default: true },
             { key: 'count',           label: '次数',     sortable: true, default: true },
+            { key: 'stop_duration_str', label: '停攻时长', sortable: true, default: true, sortKey: 'stop_duration_seconds' },
             { key: 'window_count',    label: '区间次数',  sortable: true, default: true },  // 新增
             { key: 'main_net_amount', label: '主力净额',  sortable: true, default: true },
             { key: 'bond_code',       label: '债券代码',  sortable: true, default: true },
@@ -2457,6 +2458,7 @@
             { key: 'change_pct',      label: '涨跌幅',     sortable: true, default: true },
             { key: 'price',           label: '现价',       sortable: true, default: true },
             { key: 'count',           label: '累计次数',   sortable: true, default: false },
+            { key: 'stop_duration_str', label: '停攻时长', sortable: true, default: true, sortKey: 'stop_duration_seconds' },
             { key: 'window_count',    label: '区间次数',   sortable: true, default: true },
             { key: 'amount',          label: '金额',       sortable: true, default: true },
             { key: 'industry',        label: '行业',       sortable: true, default: true },
@@ -2884,6 +2886,13 @@
                 sorted.sort((a, b) => {
                     const aVal = (a.min1_amount != null) ? parseFloat(a.min1_amount) : -999;
                     const bVal = (b.min1_amount != null) ? parseFloat(b.min1_amount) : -999;
+                    return (aVal - bVal) * dir;
+                });
+            } else if (st.field === 'stop_duration_str') {
+                // 【停攻时长】按 stop_duration_seconds 数值排序（展示是字符串）
+                sorted.sort((a, b) => {
+                    const aVal = (a.stop_duration_seconds != null) ? parseFloat(a.stop_duration_seconds) : -1;
+                    const bVal = (b.stop_duration_seconds != null) ? parseFloat(b.stop_duration_seconds) : -1;
                     return (aVal - bVal) * dir;
                 });
             } else if (st.field === 'price') {
@@ -3528,6 +3537,7 @@
                 { id: 'stock-min1-change-min', type: 'value' },
                 { id: 'stock-min1-change-max', type: 'value' },
                 { id: 'stock-min1-change-kind', type: 'select' },
+                { id: 'stock-stop-duration-lt', type: 'value' },
             ],
             bond: [
                 { id: 'bond-market-tick-diff-filter', type: 'checkbox' },  // 【新增】大盘条件
@@ -3550,6 +3560,7 @@
                 { id: 'bond-change-min', type: 'value' },
                 { id: 'bond-change-max', type: 'value' },
                 { id: 'bond-change-kind', type: 'select' },
+                { id: 'bond-stop-duration-lt', type: 'value' },
             ],
         };
 
@@ -3602,6 +3613,8 @@
                     topn_count_mode: state['stock-topn-count-rank-mode'] || 'ranking',
                     min1_amount_topn: parseInt(state['stock-min1-amount-topn']) || 0,
                     min1_amount_topn_mode: state['stock-min1-amount-topn-mode'] || 'ranking',
+                    stop_duration_lt: parseInt(state['stock-stop-duration-lt']) || 0,
+                    stop_duration_lt_mode: state['stock-stop-duration-lt-mode'] || 'ranking',
                 };
                 
                 // 股票涨跌幅区间
@@ -3643,6 +3656,8 @@
                     bond_topn_count_mode: state['bond-topn-count-rank-mode'] || 'ranking',
                     bond_min1_amount_topn: parseInt(state['bond-min1-amount-topn']) || 0,
                     bond_min1_amount_topn_mode: state['bond-min1-amount-topn-mode'] || 'ranking',
+                    stop_duration_lt: parseInt(state['bond-stop-duration-lt']) || 0,
+                    stop_duration_lt_mode: state['bond-stop-duration-lt-mode'] || 'ranking',
                 };
                 
                 // 债券涨跌幅区间
@@ -3870,6 +3885,10 @@
                             selectId: 'stock-min1-amount-topn',
                             isActive: () => { const el = document.getElementById('stock-min1-amount-topn'); return !!(el && parseInt(el.value) > 0); },
                             apply: (d, mode) => applyToggleableFilter(d, mode, 'stock-min1-amount-topn', 'min1_amount') },
+            stop_duration_lt: { label: '停攻时长小于(秒)', kind: 'ranking', fixed: false, sortField: 'stop_duration_seconds',
+                            inputId: 'stock-stop-duration-lt',
+                            isActive: () => { const el = document.getElementById('stock-stop-duration-lt'); return !!(el && parseInt(el.value) > 0); },
+                            apply: (d, mode) => filterByStopDurationLt(d, mode, 'stock-stop-duration-lt') },
         };
 
         // ==================== 股票×债券交集 ====================
@@ -4095,6 +4114,14 @@
                 onChange: 'onBondSelectChange()',
             },
             {
+                key: 'stop_duration_lt',
+                label: '停攻时长小于(秒)',
+                type: 'number',
+                inputId: 'bond-stop-duration-lt',
+                inputMin: 0, inputStep: 1, inputDefault: 0,
+                onChange: 'onBondSelectChange()',
+            },
+            {
                 key: 'topn_amount',
                 label: '仅前N金额',
                 type: 'select',
@@ -4310,6 +4337,10 @@
                             selectId: 'bond-min1-amount-topn',
                             isActive: () => { const el = document.getElementById('bond-min1-amount-topn'); return !!(el && parseInt(el.value) > 0); },
                             apply: (d, mode) => applyToggleableFilter(d, mode, 'bond-min1-amount-topn', 'min1_amount') },
+            stop_duration_lt: { label: '停攻时长小于(秒)', kind: 'ranking', fixed: false, sortField: 'stop_duration_seconds',
+                            inputId: 'bond-stop-duration-lt',
+                            isActive: () => { const el = document.getElementById('bond-stop-duration-lt'); return !!(el && parseInt(el.value) > 0); },
+                            apply: (d, mode) => filterByStopDurationLt(d, mode, 'bond-stop-duration-lt') },
             change_gt:    { label: '涨跌幅>N', kind: 'predicate', fixed: false,
                             isActive: () => { const el = document.getElementById('bond-change-min'); return !!(el && parseFloat(el.value) > 0); },
                             apply: (d) => filterByChangeGt(d, 'bond-change-min') },
@@ -4363,6 +4394,20 @@
             const t = el ? (parseFloat(el.value) || 0) : 0;
             if (t <= 0) return data;
             return data.filter(it => (parseFloat(it.change_pct) || 0) > t);
+        }
+
+        // 【停攻时长】保留 stop_duration_seconds < N 秒的项（业务：只看仍在活跃上攻的标的）
+        // ranking/predicate 模式对阈值过滤结果一致，差异仅在输入是候选池还是全量
+        function filterByStopDurationLt(data, mode, inputId) {
+            const el = document.getElementById(inputId);
+            const n = el ? (parseInt(el.value) || 0) : 0;
+            if (n <= 0) return data;
+            return data.filter(it => {
+                const sec = it.stop_duration_seconds;
+                // 无停攻数据（null）视为不满足（排除）
+                if (sec === null || sec === undefined || sec === '') return false;
+                return parseFloat(sec) < n;
+            });
         }
 
         // 【新增】区间范围过滤（支持 min~max 双边界）
@@ -4470,6 +4515,14 @@
                 label: '仅1分钟金额前N',
                 type: 'number',
                 inputId: 'stock-min1-amount-topn',
+                inputMin: 0, inputStep: 1, inputDefault: 0,
+                onChange: 'onStockSelectChange()',
+            },
+            {
+                key: 'stop_duration_lt',
+                label: '停攻时长小于(秒)',
+                type: 'number',
+                inputId: 'stock-stop-duration-lt',
                 inputMin: 0, inputStep: 1, inputDefault: 0,
                 onChange: 'onStockSelectChange()',
             },

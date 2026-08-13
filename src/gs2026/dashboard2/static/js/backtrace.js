@@ -92,7 +92,10 @@ function getStockConfig() {
         stock_min1_change_range_mode: (document.getElementById('stockMin1ChangeRangeMode') || {}).value || 'ranking',
         // 【新增】1分钟金额前N
         stock_min1_amount_topn: parseInt(document.getElementById('stockMin1AmountTopN').value) || 0,
-        stock_min1_amount_topn_mode: (document.getElementById('stockMin1AmountTopNMode') || {}).value || 'ranking'
+        stock_min1_amount_topn_mode: (document.getElementById('stockMin1AmountTopNMode') || {}).value || 'ranking',
+        // 【新增】停攻时长
+        stock_stop_duration_lt: parseInt(document.getElementById('stockStopDurationLt')?.value) || 0,
+        stock_stop_duration_lt_mode: (document.getElementById('stockStopDurationLtMode') || {}).value || 'ranking'
     };
 }
 
@@ -121,7 +124,10 @@ function getBondConfig() {
         // 【修改】涨跌幅区间
         bond_change_min: parseFloat(document.getElementById('bondChangeMin').value) || null,
         bond_change_max: parseFloat(document.getElementById('bondChangeMax').value) || null,
-        bond_change_range_mode: (document.getElementById('bondChangeRangeMode') || {}).value || 'ranking'
+        bond_change_range_mode: (document.getElementById('bondChangeRangeMode') || {}).value || 'ranking',
+        // 【新增】停攻时长
+        bond_stop_duration_lt: parseInt(document.getElementById('bondStopDurationLt')?.value) || 0,
+        bond_stop_duration_lt_mode: (document.getElementById('bondStopDurationLtMode') || {}).value || 'ranking'
     };
 }
 
@@ -929,6 +935,8 @@ async function syncMonitorConditions() {
                 'topn_count_mode': { id: 'stockTopNCountMode', type: 'select' },
                 'min1_amount_topn': { id: 'stockMin1AmountTopN', type: 'number' },
                 'min1_amount_topn_mode': { id: 'stockMin1AmountTopNMode', type: 'select' },
+                'stop_duration_lt': { id: 'stockStopDurationLt', type: 'number' },
+                'stop_duration_lt_mode': { id: 'stockStopDurationLtMode', type: 'select' },
             };
             
             for (const [key, config] of Object.entries(stockMap)) {
@@ -993,6 +1001,8 @@ async function syncMonitorConditions() {
                 'bond_topn_count_mode': { id: 'bondTopNCountMode', type: 'select' },
                 'bond_min1_amount_topn': { id: 'bondMin1AmountTopN', type: 'number' },
                 'bond_min1_amount_topn_mode': { id: 'bondMin1AmountTopNMode', type: 'select' },
+                'bond_stop_duration_lt': { id: 'bondStopDurationLt', type: 'number' },
+                'bond_stop_duration_lt_mode': { id: 'bondStopDurationLtMode', type: 'select' },
             };
             
             for (const [key, config] of Object.entries(bondMap)) {

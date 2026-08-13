@@ -237,3 +237,32 @@ def build_window_count_timeline(rows, timestamps):
         # 若遇到属于更晚窗口的行（rows[idx]的窗口>ws），停在此处，等下个窗口处理
         wc_timeline[t] = dict(window_latest)
     return wc_timeline
+
+
+def build_stop_duration_timeline(rows, timestamps):
+    """构建停攻时长时间线：{time: {code: last_attack_time}}
+    
+    核心逻辑：对每个时间点，记录每个 code 截至该时间的最后进榜时间（MAX(time)）。
+    与监控端 _trading_seconds_between 语义一致，只是预构建时间线供回溯使用。
+    
+    Args:
+        rows: [(code, time, ...), ...] 来自 top30 表，按 time 升序
+        timestamps: 时间轴列表（升序）
+    
+    Returns:
+        {time: {code: last_attack_time_str}}  # last_attack_time 是 'HH:MM:SS' 字符串
+    """
+    sd_timeline = {}
+    # 维护每个 code 截至当前扫描位置的最后进榜时间
+    last_attack = {}  # {code: last_time_str}
+    idx = 0
+    n = len(rows)
+    
+    for t in timestamps:
+        # 吸收所有 time <= t 的记录，更新每个 code 的最后进榜时间
+        while idx < n and rows[idx][1] <= t:
+            code = rows[idx][0]
+            last_attack[code] = rows[idx][1]  # 升序，直接覆盖=最新
+            idx += 1
+        sd_timeline[t] = dict(last_attack)  # 快照复制
+    return sd_timeline

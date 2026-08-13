@@ -187,6 +187,17 @@
                                 </select>
                             </div>
                         </div>
+                        <div class="filter-group">
+                            <label class="filter-label">停攻时长小于(秒)</label>
+                            <div style="display:flex;gap:6px;">
+                                <input type="number" id="stockStopDurationLt" class="form-select"
+                                       value="" min="0" step="1" placeholder="0=不限">
+                                <select id="stockStopDurationLtMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                                    <option value="ranking">排行</option>
+                                    <option value="predicate">谓词</option>
+                                </select>
+                            </div>
+                        </div>
                         
                         <!-- 股票单独条件 -->
                         <hr style="border: none; border-top: 2px solid #ddd; margin: 15px 0;">
@@ -315,6 +326,17 @@
                                 <input type="number" id="bondMin1AmountTopN" class="form-select"
                                        value="0" min="0" step="1" placeholder="0=不限">
                                 <select id="bondMin1AmountTopNMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                                    <option value="ranking">排行</option>
+                                    <option value="predicate">谓词</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">停攻时长小于(秒)</label>
+                            <div style="display:flex;gap:6px;">
+                                <input type="number" id="bondStopDurationLt" class="form-select"
+                                       value="" min="0" step="1" placeholder="0=不限">
+                                <select id="bondStopDurationLtMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
                                     <option value="ranking">排行</option>
                                     <option value="predicate">谓词</option>
                                 </select>

@@ -162,6 +162,12 @@ class UnifiedPipeline:
                 self.config.stock_min1_amount_topn,
                 self.config.stock_min1_amount_topn_mode))
         
+        # 【新增】停攻时长小于N秒
+        if self.config.stock_stop_duration_lt > 0:
+            filters.append(StopDurationLtFilter(
+                self.config.stock_stop_duration_lt,
+                self.config.stock_stop_duration_lt_mode))
+        
         return filters
     
     def _build_bond_pipeline(self) -> List[Filter]:
@@ -228,6 +234,12 @@ class UnifiedPipeline:
             filters.append(TopNCountFilter(
                 self.config.bond_topn_count,
                 self.config.bond_topn_count_mode))
+        
+        # 【新增】停攻时长小于N秒
+        if self.config.bond_stop_duration_lt > 0:
+            filters.append(StopDurationLtFilter(
+                self.config.bond_stop_duration_lt,
+                self.config.bond_stop_duration_lt_mode))
         
         return filters
     

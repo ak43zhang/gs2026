@@ -14,6 +14,50 @@ from gs2026.common.pipeline.pipeline import IntersectionCalculator
 
 logger = logging.getLogger(__name__)
 
+# ====== 停攻时长计算工具（与 monitor.py 一致）======
+_LUNCH_START_SEC = 11 * 3600 + 30 * 60   # 41400  11:30:00
+_LUNCH_END_SEC = 13 * 3600               # 46800  13:00:00
+_LUNCH_SECONDS = _LUNCH_END_SEC - _LUNCH_START_SEC  # 5400
+
+
+def _time_to_seconds(t: str) -> int:
+    """'HH:MM:SS' -> 当日秒数。异常返回0"""
+    try:
+        parts = str(t).split(':')
+        return int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
+    except Exception:
+        return 0
+
+
+def _trading_seconds_between(last_time: str, current_time: str) -> int:
+    """计算 last_time 到 current_time 的交易秒数（扣除午休 11:30-13:00）"""
+    if not last_time or not current_time:
+        return 0
+    t_last = _time_to_seconds(last_time)
+    t_cur = _time_to_seconds(current_time)
+    if _LUNCH_START_SEC <= t_last < _LUNCH_END_SEC:
+        t_last = _LUNCH_END_SEC
+    if _LUNCH_START_SEC <= t_cur < _LUNCH_END_SEC:
+        t_cur = _LUNCH_START_SEC
+    gap = t_cur - t_last
+    if t_last < _LUNCH_START_SEC and t_cur >= _LUNCH_END_SEC:
+        gap -= _LUNCH_SECONDS
+    return max(0, gap)
+
+
+def _format_stop_duration(seconds: int) -> str:
+    """秒 -> '11分18秒' / '45秒' / '1时05分'"""
+    seconds = int(seconds) if seconds else 0
+    if seconds < 60:
+        return f"{seconds}秒"
+    if seconds < 3600:
+        m, s = divmod(seconds, 60)
+        return f"{m}分{s}秒"
+    h, rem = divmod(seconds, 3600)
+    m = rem // 60
+    return f"{h}时{m:02d}分"
+
+
 backtrace_bp = Blueprint('backtrace', __name__, template_folder='../templates')
 
 
@@ -71,12 +115,15 @@ def _norm_time(t, is_end=False):
     return t
 
 
-def _assemble_stock(code, cnt, name, wc_map, sssj_slice, mapping_all, green_set):
+def _assemble_stock(code, cnt, name, wc_map, sssj_slice, mapping_all, green_set, sd_tl, time_str):
     """内存组装单条股票数据（字段与 _enrich_stock_data + _enrich_change_pct_and_main_net 一致）"""
     m = mapping_all.get(code) or {}
     bond_code = m.get('bond_code', '-') if m else '-'
     s = sssj_slice.get(code) or {}
     change_pct = s.get('change_pct', '-')
+    # 【停攻时长】计算：当前时间 - 最后进榜时间（扣午休）
+    last_t = sd_tl.get(code)
+    gap = _trading_seconds_between(last_t, time_str) if last_t else 0
     return {
         'code': code,
         'name': name,
@@ -91,13 +138,20 @@ def _assemble_stock(code, cnt, name, wc_map, sssj_slice, mapping_all, green_set)
         'min1_change_pct': float(s.get('min1_change_pct', 0) or 0),
         'min1_amount': float(s.get('min1_amount', 0) or 0),
         'is_green_bond': bond_code not in (None, '-', '') and str(bond_code).zfill(6) in green_set,
+        # 【停攻时长】
+        'last_attack_time': last_t,
+        'stop_duration_seconds': gap,
+        'stop_duration_str': _format_stop_duration(gap) if last_t else '-',
     }
 
 
-def _assemble_bond(code, cnt, name, wc_map, sssj_slice, industry_map, green_set):
+def _assemble_bond(code, cnt, name, wc_map, sssj_slice, industry_map, green_set, sd_tl, time_str):
     """内存组装单条债券数据（字段与 _enrich_bond_data 一致）"""
     s = sssj_slice.get(code) or {}
     change_pct = s.get('change_pct', '-')
+    # 【停攻时长】计算：当前时间 - 最后进榜时间（扣午休）
+    last_t = sd_tl.get(code)
+    gap = _trading_seconds_between(last_t, time_str) if last_t else 0
     return {
         'code': code,
         'name': name,
@@ -111,6 +165,10 @@ def _assemble_bond(code, cnt, name, wc_map, sssj_slice, industry_map, green_set)
         'min1_amount': float(s.get('min1_amount', 0) or 0),
         'industry_name': industry_map.get(code, '-'),
         'is_green': str(code).zfill(6) in green_set,
+        # 【停攻时长】
+        'last_attack_time': last_t,
+        'stop_duration_seconds': gap,
+        'stop_duration_str': _format_stop_duration(gap) if last_t else '-',
     }
 
 
@@ -604,7 +662,7 @@ def _run_backtrace_core(date, stock_config, bond_config, start_time, end_time):
     )
     from gs2026.dashboard2.routes.backtrace_preload import (
         preload_top30, preload_sssj, get_candidate_codes,
-        build_count_timeline, build_window_count_timeline,
+        build_count_timeline, build_window_count_timeline, build_stop_duration_timeline,
     )
 
     _t0 = time.time()
@@ -639,6 +697,9 @@ def _run_backtrace_core(date, stock_config, bond_config, start_time, end_time):
     bond_count_tl, bond_name_map = build_count_timeline(bond_rows, timestamps)
     stock_wc_tl = build_window_count_timeline(stock_rows, timestamps)
     bond_wc_tl = build_window_count_timeline(bond_rows, timestamps)
+    # 【停攻时长】预构建时间线（与监控端 MAX(time) 语义一致）
+    stock_sd_tl = build_stop_duration_timeline(stock_rows, timestamps)
+    bond_sd_tl = build_stop_duration_timeline(bond_rows, timestamps)
 
     stock_candidates = get_candidate_codes(stock_rows)
     bond_candidates = get_candidate_codes(bond_rows)
@@ -701,17 +762,19 @@ def _run_backtrace_core(date, stock_config, bond_config, start_time, end_time):
                 sc = stock_count_tl.get(time_str, {})
                 swc = stock_wc_tl.get(time_str, {})
                 s_slice = stock_sssj.get(time_str, {})
+                s_sd = stock_sd_tl.get(time_str, {})  # 【停攻时长】
                 stock_data = [
                     _assemble_stock(code, cnt, stock_name_map.get(code, ''),
-                                    swc, s_slice, mapping_all, green_set)
+                                    swc, s_slice, mapping_all, green_set, s_sd, time_str)
                     for code, cnt in sc.items()
                 ]
                 bc = bond_count_tl.get(time_str, {})
                 bwc = bond_wc_tl.get(time_str, {})
                 b_slice = bond_sssj.get(time_str, {})
+                b_sd = bond_sd_tl.get(time_str, {})  # 【停攻时长】
                 bond_data = [
                     _assemble_bond(code, cnt, bond_name_map.get(code, ''),
-                                   bwc, b_slice, bond_industry_map, green_set)
+                                   bwc, b_slice, bond_industry_map, green_set, b_sd, time_str)
                     for code, cnt in bc.items()
                 ]
                 filtered_stocks = stock_pipeline.filter_stocks(stock_data)
