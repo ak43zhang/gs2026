@@ -2325,7 +2325,7 @@
             { key: 'min1_change_pct', label: '1分钟涨跌幅', sortable: true, default: false },
             { key: 'min1_amount',     label: '1分钟金额',   sortable: true, default: false },
         ];
-        const COL_STORAGE_KEY = 'stock_ranking_columns_v1';
+        const COL_STORAGE_KEY = 'stock_ranking_columns_v2';  // 【修复】升级版本号，强制刷新缓存
 
         // 获取用户列配置（顺序 + 可见性）
         function getStockColConfig() {
@@ -2478,7 +2478,7 @@
             { key: 'mkt_change_1m_pct',    label: '大盘1分钟变化率',   sortable: true, default: false, jsonField: 'ext_indicators' },
             { key: 'mkt_price_acceleration', label: '大盘加速度',      sortable: true, default: false, jsonField: 'ext_indicators' },
         ];
-        const BOND_COL_STORAGE_KEY = 'bond_ranking_columns_v2';
+        const BOND_COL_STORAGE_KEY = 'bond_ranking_columns_v3';  // 【修复】升级版本号，强制刷新缓存
 
         function getBondColConfig() {
             // 读取localStorage用户配置；兼容新增/删除列
