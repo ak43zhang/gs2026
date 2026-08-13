@@ -21,6 +21,7 @@ from .filters import (
     ChangeGtFilter,
     ChangeRangeFilter,          # 【新增】涨跌幅区间
     Min1ChangeRangeFilter,      # 【新增】1分钟涨幅区间
+    StopDurationLtFilter,       # 【新增】停攻时长小于
 )
 
 
