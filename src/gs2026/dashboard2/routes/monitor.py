@@ -560,14 +560,21 @@ def _format_stop_duration(seconds: int) -> str:
     return f"{h}时{m:02d}分"
 
 
-def _get_ranking_fast(asset_type, date, time_str, limit=0):
+def _get_ranking_fast(asset_type, date, time_str, limit=0, use_cache=True):
     """
     通用增量排行查询（stock/bond共用）
 
     路径1 - 时间前进（实时tick/滑动前进）:
-        只查 time > last AND time <= current（~30行），内存累加
-    路径2 - 时间后退 / 首次加载 / 宕机重启:
+        只查 time > last AND time <= current（~10ms），内存累加
+    路径2 - 后退/首次/重启 → 全量重建（~300ms）:
         共享引擎全量 GROUP BY 一次，重建计数器
+    
+    Args:
+        asset_type: 'stock' | 'bond'
+        date: 日期（YYYYMMDD 或 YYYY-MM-DD）
+        time_str: 时间（HH:MM:SS）
+        limit: 返回条数（0=全量）
+        use_cache: 是否使用缓存（历史时间点应设为False以确保正确性）
     """
     from sqlalchemy import text
 
@@ -576,8 +583,8 @@ def _get_ranking_fast(asset_type, date, time_str, limit=0):
     table = f"monitor_{prefix}_top30_{date.replace('-', '')}"
     cache_key = f"{asset_type}:{date}"
 
-    last_time = _rank_last_time.get(cache_key)
-    counters = _rank_incremental.get(cache_key)
+    last_time = _rank_last_time.get(cache_key) if use_cache else None
+    counters = _rank_incremental.get(cache_key) if use_cache else None
 
     if counters is not None and last_time and time_str > last_time:
         # ✅ 路径1: 时间前进 → 增量查询（~10ms）
@@ -594,7 +601,7 @@ def _get_ranking_fast(asset_type, date, time_str, limit=0):
                 counters[code] = {'name': name, 'count': 1, 'last_attack_time': t}
             # 未进榜 code: last_attack_time 保持不变（满足"用上一个时间"）
     else:
-        # ⚠️ 路径2: 后退/首次/重启 → 全量重建（~300ms）
+        # ⚠️ 路径2: 后退/首次/重启/历史时间点 → 全量重建（~300ms）
         # 【停攻时长】增加 MAX(time) as last_attack_time（同一次 GROUP BY，零额外开销）
         sql = text(f"""
             SELECT code, name, COUNT(*) as cnt, MAX(time) as last_attack_time FROM {table}
@@ -604,9 +611,10 @@ def _get_ranking_fast(asset_type, date, time_str, limit=0):
             rows = conn.execute(sql, {'time_str': time_str}).fetchall()
         counters = {r[0]: {'name': r[1], 'count': r[2], 'last_attack_time': r[3]} for r in rows}
 
-    # 更新缓存
-    _rank_incremental[cache_key] = counters
-    _rank_last_time[cache_key] = time_str
+    # 更新缓存（仅当 use_cache=True 时）
+    if use_cache:
+        _rank_incremental[cache_key] = counters
+        _rank_last_time[cache_key] = time_str
 
     # 排序输出
     sorted_items = sorted(counters.items(), key=lambda x: -x[1]['count'])
@@ -1756,7 +1764,7 @@ def get_stock_ranking():
 
             actual_date = (date or datetime.now().strftime('%Y%m%d')).replace('-', '')
 
-            data = _get_ranking_fast('stock', actual_date, time_str, limit)
+            data = _get_ranking_fast('stock', actual_date, time_str, limit, use_cache=False)
 
             # 补充债券和行业信息
 
@@ -2028,7 +2036,7 @@ def get_bond_ranking():
         # 确定查询时间（确保time_str不为None）
         if time_str:
             query_time = time_str
-            data = _get_ranking_fast('bond', actual_date, time_str, limit)
+            data = _get_ranking_fast('bond', actual_date, time_str, limit, use_cache=False)
         elif date and _is_historical(date):
             # 历史日期且无time参数，自动使用15:00:00
             query_time = '15:00:00'
