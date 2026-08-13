@@ -4004,19 +4004,21 @@
                 if (anchors.bond[code]) anchorItems.push(item);
                 else normalItems.push(item);
             });
-            // 算卖点
-            anchorItems.forEach(item => {
-                const code = item.code || item.bond_code;
-                const st = anchors.bond[code];
-                if (st && st.state === 'green') {
-                    const sig = checkBondSellSignal(item, st.anchor, bondRaw);
-                    if (sig.triggered) {
-                        st.state = 'red';
-                        saveBuyAnchors(anchors);
-                        appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+            // 【买卖点】仅实时模式执行卖点判断和状态变更
+            if (_isLive) {
+                anchorItems.forEach(item => {
+                    const code = item.code || item.bond_code;
+                    const st = anchors.bond[code];
+                    if (st && st.state === 'green') {
+                        const sig = checkBondSellSignal(item, st.anchor, bondRaw);
+                        if (sig.triggered) {
+                            st.state = 'red';
+                            saveBuyAnchors(anchors);
+                            appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+                        }
                     }
-                }
-            });
+                });
+            }
             anchorItems.sort((a, b) => {
                 const sa = anchors.bond[a.code || a.bond_code].state;
                 const sb = anchors.bond[b.code || b.bond_code].state;
@@ -4594,6 +4596,11 @@
         // ---- 状态切换：白→绿→白 / 红→白（点击锚定点按钮）----
         function toggleBondAnchor(code, event) {
             if (event) { event.stopPropagation(); }  // 阻止触发行的分时图弹窗
+            // 【买卖点】仅实时模式可操作
+            if (typeof _isLive !== 'undefined' && !_isLive) {
+                console.log('[买卖点] 历史回看模式下不可操作锚定点');
+                return;
+            }
             const anchors = loadBuyAnchors();
             const rawData = window._bondRankRawData || _rankRawData['bond-ranking'] || [];
             const item = rawData.find(x => (x.code || x.bond_code) === code);
@@ -4650,6 +4657,12 @@
                 }
             }
             const escCode = String(code).replace(/'/g, "\\'");
+            // 【买卖点】实时模式可点击，历史模式只读
+            const isLive = typeof _isLive !== 'undefined' ? _isLive : true;
+            if (!isLive) {
+                return `<td class="col-fixed col-fix-anchor" title="历史模式只读：${title}" style="cursor:default;opacity:0.6;text-align:center;">`
+                    + `<span class="anchor-dot ${dotClass}"></span>${floatPnl}</td>`;
+            }
             return `<td class="col-fixed col-fix-anchor" onclick="toggleBondAnchor('${escCode}', event)" title="${title}" style="cursor:pointer;text-align:center;">`
                 + `<span class="anchor-dot ${dotClass}"></span>${floatPnl}</td>`;
         }
@@ -4850,19 +4863,21 @@
                     if (anchors.bond[code]) anchorItems.push(item);
                     else normalItems.push(item);
                 });
-                // 算卖点 + 排序
-                anchorItems.forEach(item => {
-                    const code = item.code || item.bond_code;
-                    const st = anchors.bond[code];
-                    if (st && st.state === 'green') {
-                        const sig = checkBondSellSignal(item, st.anchor, rawData);
-                        if (sig.triggered) {
-                            st.state = 'red';
-                            saveBuyAnchors(anchors);
-                            appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+                // 【买卖点】仅实时模式执行卖点判断和状态变更
+                if (_isLive) {
+                    anchorItems.forEach(item => {
+                        const code = item.code || item.bond_code;
+                        const st = anchors.bond[code];
+                        if (st && st.state === 'green') {
+                            const sig = checkBondSellSignal(item, st.anchor, rawData);
+                            if (sig.triggered) {
+                                st.state = 'red';
+                                saveBuyAnchors(anchors);
+                                appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+                            }
                         }
-                    }
-                });
+                    });
+                }
                 anchorItems.sort((a, b) => {
                     const sa = anchors.bond[a.code || a.bond_code].state;
                     const sb = anchors.bond[b.code || b.bond_code].state;
@@ -4885,19 +4900,21 @@
                     if (anchors.bond[code]) anchorItems.push(item);
                     else normalItems.push(item);
                 });
-                // 算卖点 + 排序
-                anchorItems.forEach(item => {
-                    const code = item.code || item.bond_code;
-                    const st = anchors.bond[code];
-                    if (st && st.state === 'green') {
-                        const sig = checkBondSellSignal(item, st.anchor, rawData);
-                        if (sig.triggered) {
-                            st.state = 'red';
-                            saveBuyAnchors(anchors);
-                            appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+                // 【买卖点】仅实时模式执行卖点判断和状态变更
+                if (_isLive) {
+                    anchorItems.forEach(item => {
+                        const code = item.code || item.bond_code;
+                        const st = anchors.bond[code];
+                        if (st && st.state === 'green') {
+                            const sig = checkBondSellSignal(item, st.anchor, rawData);
+                            if (sig.triggered) {
+                                st.state = 'red';
+                                saveBuyAnchors(anchors);
+                                appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+                            }
                         }
-                    }
-                });
+                    });
+                }
                 anchorItems.sort((a, b) => {
                     const sa = anchors.bond[a.code || a.bond_code].state;
                     const sb = anchors.bond[b.code || b.bond_code].state;
@@ -4926,19 +4943,21 @@
                     normalItems.push(item);
                 }
             });
-            // 对绿色锚定行算卖点，满足则升级为红色
-            anchorItems.forEach(item => {
-                const code = item.code || item.bond_code;
-                const st = anchors.bond[code];
-                if (st && st.state === 'green') {
-                    const sig = checkBondSellSignal(item, st.anchor, rawData);
-                    if (sig.triggered) {
-                        st.state = 'red';
-                        saveBuyAnchors(anchors);
-                        appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+            // 【买卖点】仅实时模式执行卖点判断和状态变更
+            if (_isLive) {
+                anchorItems.forEach(item => {
+                    const code = item.code || item.bond_code;
+                    const st = anchors.bond[code];
+                    if (st && st.state === 'green') {
+                        const sig = checkBondSellSignal(item, st.anchor, rawData);
+                        if (sig.triggered) {
+                            st.state = 'red';
+                            saveBuyAnchors(anchors);
+                            appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+                        }
                     }
-                }
-            });
+                });
+            }
             // 置顶排序：红在前、绿在后；同色按锚定时间倒序
             anchorItems.sort((a, b) => {
                 const sa = anchors.bond[a.code || a.bond_code].state;
