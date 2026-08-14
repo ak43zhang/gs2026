@@ -417,6 +417,12 @@
 
         async showRestoreDialog(saved) {
             return new Promise((resolve) => {
+                // 在数据监控页面不显示恢复对话框
+                if (window.location.pathname === '/monitor') {
+                    resolve(false);
+                    return;
+                }
+
                 const existing = document.querySelector('.reading-restore-dialog');
                 if (existing) existing.remove();
 
