@@ -20,7 +20,7 @@ class Model04VolumeSpike(GreenBondStrategy):
     name = "前者巨量山（价格-成交量联动）"
     params = {
         "lookback_days": 5,      # 回看天数
-        "volume_ratio": 4.0,     # 成交量倍数阈值（改为4倍）
+        "volume_ratio": 2.0,     # 成交量倍数阈值（价格最高=成交量最高时，2倍）
     }
 
     def evaluate(self, ctx):
