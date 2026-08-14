@@ -3591,7 +3591,7 @@
             });
         }
 
-        // 【新增】大盘Tick差过滤函数
+        // 【新增】大盘Tick差过滤函数（保持兼容）
         function filterByMarketTickDiff(data, assetType) {
             // 从 _bpMktData 获取 tick_diff
             let tickDiff = null;
@@ -3607,6 +3607,141 @@
                 return [];
             }
             
+            return data;
+        }
+
+        /**
+         * 【核心】从大盘数据中获取指标值（兼容固定字段和JSON字段）
+         * @param {Object} marketData - 大盘数据对象
+         * @param {Object} conditionDef - 条件配置定义
+         * @returns {number|null} - 指标值或null（数据缺失）
+         */
+        function getMarketIndicatorValue(marketData, conditionDef) {
+            if (!marketData || !conditionDef) return null;
+            
+            switch (conditionDef.type) {
+                case 'fixed':
+                    // 固定字段：直接从marketData获取
+                    const fixedVal = marketData[conditionDef.field];
+                    return fixedVal !== undefined && fixedVal !== null ? parseFloat(fixedVal) : null;
+                    
+                case 'json':
+                    // JSON字段：从ext_indicators获取
+                    const jsonContainer = marketData[conditionDef.jsonField];
+                    if (!jsonContainer) return null;
+                    
+                    // 解析JSON（如果是字符串）
+                    let jsonData = jsonContainer;
+                    if (typeof jsonContainer === 'string') {
+                        try {
+                            jsonData = JSON.parse(jsonContainer);
+                        } catch (e) {
+                            console.error(`[getMarketIndicatorValue] 解析JSON失败: ${conditionDef.jsonField}`, e);
+                            return null;
+                        }
+                    }
+                    
+                    const jsonVal = jsonData[conditionDef.field];
+                    return jsonVal !== undefined && jsonVal !== null ? parseFloat(jsonVal) : null;
+                    
+                default:
+                    console.warn(`[getMarketIndicatorValue] 未知的字段类型: ${conditionDef.type}`);
+                    return null;
+            }
+        }
+
+        /**
+         * 【核心】检查值是否在区间内
+         * @param {number|null} val - 要检查的值
+         * @param {number|null} min - 最小值（null表示不限）
+         * @param {number|null} max - 最大值（null表示不限）
+         * @returns {boolean} - 是否满足条件
+         */
+        function checkInRange(val, min, max) {
+            // 数据缺失视为不满足（保守策略）
+            if (val === null || val === undefined || isNaN(val)) {
+                return false;
+            }
+            
+            // 检查最小值限制
+            if (min !== null && min !== undefined && val < min) return false;
+            
+            // 检查最大值限制
+            if (max !== null && max !== undefined && val > max) return false;
+            
+            return true;
+        }
+
+        /**
+         * 【统一】大盘条件过滤（支持固定字段和JSON字段，AND关系）
+         * 包含：tick_diff + 五个JSON指标（斜率2m/5m/15m/VWAP/加速度）
+         * @param {Array} data - 债券/股票数据
+         * @param {string} assetType - 'stock' | 'bond'
+         * @returns {Array} - 过滤后的数据（全部不满足返回空数组）
+         */
+        function filterByMarketConditions(data, assetType) {
+            // 获取大盘数据
+            let marketData = null;
+            if (assetType === 'stock' && _bpMktData?.stock) {
+                marketData = _bpMktData.stock;
+            } else if (assetType === 'bond' && _bpMktData?.bond) {
+                marketData = _bpMktData.bond;
+            }
+            
+            if (!marketData) {
+                console.log(`[filterByMarketConditions] [${assetType}] 无大盘数据，不过滤`);
+                return data;
+            }
+            
+            // 获取用户配置
+            const config = getBondMarketConfig(); // 债券配置
+            // TODO: 股票配置需要单独获取
+            
+            // 检查所有大盘条件（AND关系）
+            for (const [key, conditionDef] of Object.entries(MARKET_CONDITIONS)) {
+                const conditionConfig = config[key];
+                if (!conditionConfig) continue; // 未配置，跳过
+                
+                // 检查是否启用了该条件
+                let isEnabled = false;
+                if (key === 'tick_diff') {
+                    // tick_diff特殊处理：有filter标志或threshold非空
+                    isEnabled = conditionConfig.filter || 
+                             (conditionConfig.threshold !== null && conditionConfig.threshold !== undefined);
+                } else {
+                    // JSON指标：min或max有值即启用
+                    isEnabled = conditionConfig.min !== null || conditionConfig.max !== null;
+                }
+                
+                if (!isEnabled) continue; // 未启用，跳过
+                
+                // 获取指标值（兼容固定字段和JSON字段）
+                const val = getMarketIndicatorValue(marketData, conditionDef);
+                
+                if (val === null) {
+                    console.log(`[filterByMarketConditions] [${assetType}] ${conditionDef.label} 数据缺失，过滤全部`);
+                    return []; // 数据缺失，全部过滤（保守策略）
+                }
+                
+                // 获取阈值/区间
+                let min = null, max = null;
+                if (key === 'tick_diff') {
+                    // tick_diff特殊处理：>= threshold
+                    min = conditionConfig.threshold !== undefined ? conditionConfig.threshold : 0;
+                } else {
+                    // 其他指标：区间模式
+                    min = conditionConfig.min;
+                    max = conditionConfig.max;
+                }
+                
+                // 检查条件
+                if (!checkInRange(val, min, max)) {
+                    console.log(`[filterByMarketConditions] [${assetType}] ${conditionDef.label}=${val} 不满足条件 [${min}, ${max}]`);
+                    return []; // 条件不满足，全部过滤
+                }
+            }
+            
+            // 所有条件满足
             return data;
         }
 
@@ -3802,6 +3937,24 @@
                     };
                 }
                 
+                // 【新增】债券大盘条件（五个指标，区间模式）- 同步到回溯
+                const getFloatOrNull = (val) => {
+                    if (!val || val === '') return null;
+                    const num = parseFloat(val);
+                    return isNaN(num) ? null : num;
+                };
+                
+                bondFilters.mkt_slope_2m_min = getFloatOrNull(state['bond-market-slope-2m-min']);
+                bondFilters.mkt_slope_2m_max = getFloatOrNull(state['bond-market-slope-2m-max']);
+                bondFilters.mkt_slope_5m_min = getFloatOrNull(state['bond-market-slope-5m-min']);
+                bondFilters.mkt_slope_5m_max = getFloatOrNull(state['bond-market-slope-5m-max']);
+                bondFilters.mkt_slope_15m_min = getFloatOrNull(state['bond-market-slope-15m-min']);
+                bondFilters.mkt_slope_15m_max = getFloatOrNull(state['bond-market-slope-15m-max']);
+                bondFilters.mkt_vwap_bias_min = getFloatOrNull(state['bond-market-vwap-bias-min']);
+                bondFilters.mkt_vwap_bias_max = getFloatOrNull(state['bond-market-vwap-bias-max']);
+                bondFilters.mkt_acceleration_min = getFloatOrNull(state['bond-market-acceleration-min']);
+                bondFilters.mkt_acceleration_max = getFloatOrNull(state['bond-market-acceleration-max']);
+                
                 localStorage.setItem('monitor_filters', JSON.stringify({
                     stock: stockFilters,
                     bond: bondFilters,
@@ -3856,6 +4009,9 @@
             // 4. 应用过滤（若数据已加载）
             try { if (_rankRawData['stock-ranking']) rerenderStockRanking(); } catch (e) {}
             try { if (_rankRawData['bond-ranking']) rerenderBondRanking(); } catch (e) {}
+            
+            // 【新增】加载大盘条件配置
+            loadBondMarketConfig();
         }
 
         // 解析过滤器实际类型（fixed=true 锁定；否则用户覆盖优先）
@@ -4183,6 +4339,48 @@
             updateStockFilterBadge();
         }
 
+        // ===== 大盘条件配置（支持固定字段和JSON字段） =====
+        const MARKET_CONDITIONS = {
+            // 【固定字段】tick_diff
+            tick_diff: {
+                type: 'fixed',
+                field: 'tick_diff',
+                label: 'Tick差',
+                defaultThreshold: 0,
+            },
+            // 【JSON字段】五个大盘指标
+            slope_2m: {
+                type: 'json',
+                jsonField: 'ext_indicators',
+                field: 'mkt_weighted_slope_2m',
+                label: '大盘加权斜率(2min)',
+            },
+            slope_5m: {
+                type: 'json',
+                jsonField: 'ext_indicators',
+                field: 'mkt_weighted_slope_5m',
+                label: '大盘加权斜率(5min)',
+            },
+            slope_15m: {
+                type: 'json',
+                jsonField: 'ext_indicators',
+                field: 'mkt_weighted_slope_15m',
+                label: '大盘加权斜率(15min)',
+            },
+            vwap_bias: {
+                type: 'json',
+                jsonField: 'ext_indicators',
+                field: 'mkt_vwap_bias',
+                label: '大盘VWAP偏离',
+            },
+            acceleration: {
+                type: 'json',
+                jsonField: 'ext_indicators',
+                field: 'mkt_price_acceleration',
+                label: '大盘价格加速度',
+            },
+        };
+
         // ===== 债券过滤面板（配置驱动） =====
         const BOND_FILTERS = [
             // ========== 大盘条件 ==========
@@ -4191,6 +4389,72 @@
                 label: '启用债券大盘Tick差过滤',
                 type: 'checkbox',
                 checkId: 'bond-market-tick-diff-filter',
+                onChange: 'onBondSelectChange()',
+            },
+            {
+                key: 'market_tick_diff_threshold',
+                label: 'Tick差阈值（>=）',
+                type: 'number',
+                inputId: 'bond-market-tick-diff-threshold',
+                step: 0.1,
+                default: 0,
+                showWhen: 'bond-market-tick-diff-filter',
+                onChange: 'onBondSelectChange()',
+            },
+            // 【新增】五个大盘指标条件（JSON字段，区间模式）
+            {
+                key: 'market_slope_2m',
+                label: '大盘加权斜率(2min)',
+                type: 'range',
+                minId: 'bond-market-slope-2m-min',
+                maxId: 'bond-market-slope-2m-max',
+                step: 0.0001,
+                placeholderMin: '最小值',
+                placeholderMax: '最大值',
+                onChange: 'onBondSelectChange()',
+            },
+            {
+                key: 'market_slope_5m',
+                label: '大盘加权斜率(5min)',
+                type: 'range',
+                minId: 'bond-market-slope-5m-min',
+                maxId: 'bond-market-slope-5m-max',
+                step: 0.0001,
+                placeholderMin: '最小值',
+                placeholderMax: '最大值',
+                onChange: 'onBondSelectChange()',
+            },
+            {
+                key: 'market_slope_15m',
+                label: '大盘加权斜率(15min)',
+                type: 'range',
+                minId: 'bond-market-slope-15m-min',
+                maxId: 'bond-market-slope-15m-max',
+                step: 0.0001,
+                placeholderMin: '最小值',
+                placeholderMax: '最大值',
+                onChange: 'onBondSelectChange()',
+            },
+            {
+                key: 'market_vwap_bias',
+                label: '大盘VWAP偏离',
+                type: 'range',
+                minId: 'bond-market-vwap-bias-min',
+                maxId: 'bond-market-vwap-bias-max',
+                step: 0.0001,
+                placeholderMin: '最小值',
+                placeholderMax: '最大值',
+                onChange: 'onBondSelectChange()',
+            },
+            {
+                key: 'market_acceleration',
+                label: '大盘价格加速度',
+                type: 'range',
+                minId: 'bond-market-acceleration-min',
+                maxId: 'bond-market-acceleration-max',
+                step: 0.0001,
+                placeholderMin: '最小值',
+                placeholderMax: '最大值',
                 onChange: 'onBondSelectChange()',
             },
             // 分隔线标记
@@ -5024,7 +5288,17 @@
                 return;
             }
             if (_intersectionMode) { refreshBothWithIntersection(); return; }
-            const filtered = runPipeline(BOND_PIPELINE, rawData);
+            
+            // 【新增】大盘条件过滤（tick_diff + 五个JSON指标，AND关系）
+            let afterMarketFilter = filterByMarketConditions(rawData, 'bond');
+            if (afterMarketFilter.length === 0) {
+                // 大盘条件不满足，直接返回空（锚定行也不显示）
+                renderRanking('bond-ranking', []);
+                updateBondFilterBadge();
+                return;
+            }
+            
+            const filtered = runPipeline(BOND_PIPELINE, afterMarketFilter);
             // 【买卖点】处理锚定行：从全量数据分离 + 算卖点 + 置顶免过滤
             const anchors = loadBuyAnchors();
             const anchorCodes = Object.keys(anchors.bond || {});
@@ -5076,6 +5350,130 @@
             rerenderBondRanking();
             updateBondFilterBadge();
             saveFilterState();
+            saveBondMarketConfig(); // 【新增】保存大盘条件配置
+        }
+
+        /**
+         * 【新增】获取债券大盘条件配置
+         * 从页面控件读取当前配置
+         * @returns {Object} 配置对象
+         */
+        function getBondMarketConfig() {
+            const getValue = (id) => {
+                const el = document.getElementById(id);
+                if (!el) return null;
+                const val = el.value.trim();
+                if (val === '') return null; // 空字符串表示不限
+                const num = parseFloat(val);
+                return isNaN(num) ? null : num;
+            };
+            
+            const getChecked = (id) => {
+                const el = document.getElementById(id);
+                return el ? el.checked : false;
+            };
+            
+            return {
+                tick_diff: {
+                    filter: getChecked('bond-market-tick-diff-filter'),
+                    threshold: getValue('bond-market-tick-diff-threshold') || 0,
+                },
+                slope_2m: {
+                    min: getValue('bond-market-slope-2m-min'),
+                    max: getValue('bond-market-slope-2m-max'),
+                },
+                slope_5m: {
+                    min: getValue('bond-market-slope-5m-min'),
+                    max: getValue('bond-market-slope-5m-max'),
+                },
+                slope_15m: {
+                    min: getValue('bond-market-slope-15m-min'),
+                    max: getValue('bond-market-slope-15m-max'),
+                },
+                vwap_bias: {
+                    min: getValue('bond-market-vwap-bias-min'),
+                    max: getValue('bond-market-vwap-bias-max'),
+                },
+                acceleration: {
+                    min: getValue('bond-market-acceleration-min'),
+                    max: getValue('bond-market-acceleration-max'),
+                },
+            };
+        }
+
+        /**
+         * 【新增】保存债券大盘条件配置到localStorage
+         * 使用版本化键名避免冲突
+         */
+        const BOND_MARKET_CONFIG_KEY = 'bond_market_config_v2';
+        
+        function saveBondMarketConfig() {
+            const config = getBondMarketConfig();
+            config.version = '2.0'; // 版本标记
+            
+            try {
+                localStorage.setItem(BOND_MARKET_CONFIG_KEY, JSON.stringify(config));
+                console.log('[saveBondMarketConfig] 大盘配置已保存');
+            } catch (e) {
+                console.error('[saveBondMarketConfig] 保存失败:', e);
+            }
+        }
+
+        /**
+         * 【新增】从localStorage加载债券大盘条件配置
+         * 版本兼容性检查
+         */
+        function loadBondMarketConfig() {
+            try {
+                const saved = localStorage.getItem(BOND_MARKET_CONFIG_KEY);
+                if (!saved) {
+                    console.log('[loadBondMarketConfig] 无保存的配置');
+                    return;
+                }
+                
+                const cfg = JSON.parse(saved);
+                
+                // 版本兼容性检查
+                if (cfg.version !== '2.0') {
+                    console.log('[loadBondMarketConfig] 配置版本不兼容，跳过加载');
+                    return;
+                }
+                
+                // 设置控件值
+                const setValue = (id, val) => {
+                    const el = document.getElementById(id);
+                    if (el && val !== undefined && val !== null) {
+                        el.value = val;
+                    }
+                };
+                
+                const setChecked = (id, checked) => {
+                    const el = document.getElementById(id);
+                    if (el) el.checked = checked;
+                };
+                
+                // tick_diff
+                if (cfg.tick_diff) {
+                    setChecked('bond-market-tick-diff-filter', cfg.tick_diff.filter);
+                    setValue('bond-market-tick-diff-threshold', cfg.tick_diff.threshold);
+                }
+                
+                // 五个指标
+                setValue('bond-market-slope-2m-min', cfg.slope_2m?.min);
+                setValue('bond-market-slope-2m-max', cfg.slope_2m?.max);
+                setValue('bond-market-slope-5m-min', cfg.slope_5m?.min);
+                setValue('bond-market-slope-5m-max', cfg.slope_5m?.max);
+                setValue('bond-market-slope-15m-min', cfg.slope_15m?.min);
+                setValue('bond-market-slope-15m-max', cfg.slope_15m?.max);
+                setValue('bond-market-vwap-bias-min', cfg.vwap_bias?.min);
+                setValue('bond-market-vwap-bias-max', cfg.vwap_bias?.max);
+                setValue('bond-market-acceleration-min', cfg.acceleration?.min);
+                setValue('bond-market-acceleration-max', cfg.acceleration?.max);
+                
+                console.log('[loadBondMarketConfig] 大盘配置已加载');
+            } catch (e) {
+                console.error('[loadBondMarketConfig] 加载失败:', e);
+            }
         }
 
         // 股票过滤条件（number/select）变化统一入口
