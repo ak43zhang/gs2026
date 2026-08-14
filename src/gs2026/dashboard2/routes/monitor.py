@@ -4874,7 +4874,7 @@ def get_all_bond_ranking():
         bond_attack_table = f"monitor_zq_sg_{date}"
         
         # ========== 1. 从sssj表获取所有有债券的股票 ==========
-        # 使用stock_bond_mapping表获取映射关系
+        # 先获取所有股票数据，然后用缓存填充债券映射
         stock_sssj_query = f"""
             SELECT 
                 s.stock_code as code,
@@ -4883,12 +4883,9 @@ def get_all_bond_ranking():
                 s.change_pct,
                 s.volume,
                 s.amount,
-                m.bond_code,
-                m.bond_name,
                 s.time,
                 s.main_net as main_net_amount
             FROM {stock_sssj_table} s
-            INNER JOIN stock_bond_mapping m ON s.stock_code = m.stock_code
             WHERE s.time = '{time_str}'
             ORDER BY s.change_pct DESC
             {f'LIMIT {limit}' if limit > 0 else ''}
@@ -4915,6 +4912,25 @@ def get_all_bond_ranking():
             # 获取sssj数据
             stock_sssj_df = pd.read_sql(text(stock_sssj_query), conn)
             
+            # 【关键】使用缓存获取股票-债券映射
+            cache = get_cache()
+            stock_codes = stock_sssj_df['code'].tolist() if not stock_sssj_df.empty else []
+            mappings = cache.get_mappings_smart(stock_codes)
+            
+            # 过滤掉没有债券映射的股票
+            stocks_with_bond = []
+            for _, row in stock_sssj_df.iterrows():
+                code = str(row['code'])
+                mapping = mappings.get(code)
+                if mapping and mapping.get('bond_code') and mapping.get('bond_code') != '-':
+                    stocks_with_bond.append(row)
+            
+            # 重新创建DataFrame，只包含有债券的股票
+            if stocks_with_bond:
+                stock_sssj_df = pd.DataFrame(stocks_with_bond)
+            else:
+                stock_sssj_df = pd.DataFrame()
+            
             # 获取上攻数据
             try:
                 stock_attack_df = pd.read_sql(text(stock_attack_query), conn)
@@ -4935,25 +4951,29 @@ def get_all_bond_ranking():
                     how='left'
                 )
             else:
-                stock_df = stock_sssj_df.copy()
+                stock_df = stock_sssj_df.copy() if not stock_sssj_df.empty else pd.DataFrame()
                 # 添加空的上攻字段
                 for col in ['count', 'momentum', 'attack_amount', 'total_score', 'industry', 'concept']:
-                    stock_df[col] = None
+                    if col not in stock_df.columns:
+                        stock_df[col] = None
             
             # 转换为目标格式
             stocks = []
             for _, row in stock_df.iterrows():
+                code = str(row['code'])
+                mapping = mappings.get(code, {})
+                
                 stock = {
                     # sssj表基础字段（必有）
-                    'code': str(row['code']),
+                    'code': code,
                     'name': str(row['name']),
                     'price': float(row['price']) if pd.notna(row['price']) else None,
                     'change_pct': float(row['change_pct']) if pd.notna(row['change_pct']) else None,
                     'volume': float(row['volume']) if pd.notna(row['volume']) else None,
                     'amount': float(row['amount']) if pd.notna(row['amount']) else None,
                     'main_net_amount': float(row['main_net_amount']) if pd.notna(row['main_net_amount']) else None,
-                    'bond_code': str(row['bond_code']) if pd.notna(row['bond_code']) else None,
-                    'bond_name': str(row['bond_name']) if pd.notna(row['bond_name']) else None,
+                    'bond_code': mapping.get('bond_code', '-'),
+                    'bond_name': mapping.get('bond_name', '-'),
                     
                     # 上攻字段（可能没有）
                     'count': int(row['count']) if pd.notna(row.get('count')) else None,
