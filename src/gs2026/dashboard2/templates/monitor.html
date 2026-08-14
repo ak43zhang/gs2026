@@ -950,10 +950,42 @@
 
         /* 行业排行卡片样式微调 - 已统一到全局，无需单独设置 */
         /* 行业排行折叠 */
-        .ranking-card.industry-collapsed { padding: 8px 4px; overflow: hidden; min-width: 36px; max-width: 36px; }
-        .ranking-card.industry-collapsed .ranking-scroll { display: none; }
-        .ranking-card.industry-collapsed h2 { writing-mode: vertical-rl; text-orientation: mixed; white-space: nowrap; font-size: 13px; margin: 0; justify-content: flex-start; gap: 8px; }
+        .ranking-card.industry-collapsed { 
+            padding: 8px 4px; 
+            overflow: hidden; 
+            min-width: 36px; 
+            max-width: 36px;
+            transition: all 0.3s ease;
+        }
+        .ranking-card.industry-collapsed .ranking-scroll { 
+            display: none; 
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+        .ranking-card.industry-collapsed h2 { 
+            writing-mode: vertical-rl; 
+            text-orientation: mixed; 
+            white-space: nowrap; 
+            font-size: 13px; 
+            margin: 0; 
+            justify-content: flex-start; 
+            gap: 8px;
+            transition: all 0.3s ease;
+        }
         .ranking-card.industry-collapsed h2 .refresh-indicator { display: none; }
+        
+        /* 行业排行展开状态过渡动画 */
+        #industry-card {
+            transition: all 0.3s ease;
+        }
+        #industry-card:not(.industry-collapsed) {
+            transition: all 0.3s ease;
+        }
+        #industry-card:not(.industry-collapsed) .ranking-scroll {
+            opacity: 1;
+            transition: opacity 0.2s ease;
+        }
+        
         .collapse-btn { cursor: pointer; font-size: 12px; opacity: 0.6; transition: opacity 0.2s; }
         .collapse-btn:hover { opacity: 1; }
 
@@ -5584,14 +5616,56 @@
                 // 【根治】如果用户固定了时间，强制使用固定时间
                 const effectiveTime = _userFixedTime || timeStr;
                 
+                // 【主线异动】保存当前展开状态和滚动位置
+                const wasCollapsed = document.getElementById('industry-card').classList.contains('industry-collapsed');
+                const scrollContainer = document.querySelector('#industry-card .ranking-scroll');
+                const savedScrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
+                
                 const r = await (await fetch(buildRankUrl('industry', effectiveTime))).json();
                 if (r.success) {
                     _bpIndRank = r.data || [];
                     _rankRawData['industry-ranking'] = r.data || [];
-                    renderRanking('industry-ranking', r.data);
+                    
+                    // 【主线异动】使用 requestAnimationFrame 减少闪烁
+                    requestAnimationFrame(() => {
+                        renderRanking('industry-ranking', r.data);
+                        
+                        // 【主线异动】刷新后恢复展开状态和滚动位置
+                        restoreIndustryCollapseState();
+                        if (!wasCollapsed && scrollContainer) {
+                            const newScrollContainer = document.querySelector('#industry-card .ranking-scroll');
+                            if (newScrollContainer) {
+                                newScrollContainer.scrollTop = savedScrollTop;
+                            }
+                        }
+                    });
+                    
                     runBuyPoints();
                 }
             } catch(e){}
+        }
+
+        // 【主线异动】恢复行业排行展开状态
+        function restoreIndustryCollapseState() {
+            const card = document.getElementById('industry-card');
+            const grid = document.querySelector('.ranking-grid');
+            const btn = card.querySelector('.collapse-btn');
+            
+            if (!card || !grid || !btn) return;
+            
+            // 从 localStorage 读取状态
+            const isCollapsed = localStorage.getItem('industry_collapsed') === '1';
+            
+            // 应用状态（直接设置，不触发 toggle）
+            if (isCollapsed) {
+                card.classList.add('industry-collapsed');
+                grid.classList.add('industry-collapsed');
+                btn.textContent = '▶';
+            } else {
+                card.classList.remove('industry-collapsed');
+                grid.classList.remove('industry-collapsed');
+                btn.textContent = '◀';
+            }
         }
 
         // ===== 分时图弹窗功能 =====
