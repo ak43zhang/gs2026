@@ -3680,64 +3680,89 @@
          * @returns {Array} - 过滤后的数据（全部不满足返回空数组）
          */
         function filterByMarketConditions(data, assetType) {
-            // 获取大盘数据
-            let marketData = null;
-            if (assetType === 'stock' && _bpMktData?.stock) {
-                marketData = _bpMktData.stock;
-            } else if (assetType === 'bond' && _bpMktData?.bond) {
-                marketData = _bpMktData.bond;
-            }
-            
-            if (!marketData) {
-                console.log(`[filterByMarketConditions] [${assetType}] 无大盘数据，不过滤`);
-                return data;
-            }
-            
             // 获取用户配置
             const config = getBondMarketConfig(); // 债券配置
             // TODO: 股票配置需要单独获取
             
-            // 检查所有大盘条件（AND关系）
-            for (const [key, conditionDef] of Object.entries(MARKET_CONDITIONS)) {
+            // 【调试】打印配置和数据样本
+            console.log(`[filterByMarketConditions] [${assetType}] 数据条数: ${data.length}`);
+            if (data.length > 0) {
+                console.log(`[filterByMarketConditions] [${assetType}] 第一条数据样本:`, {
+                    code: data[0].bond_code || data[0].code,
+                    hasExtIndicators: !!data[0].ext_indicators,
+                    extIndicators: data[0].ext_indicators
+                });
+            }
+            
+            // 【修复】先检查tick_diff（从大盘数据_bpMktData获取）
+            const tickDiffConfig = config['tick_diff'];
+            if (tickDiffConfig && tickDiffConfig.filter) {
+                // 获取大盘tick_diff
+                let marketData = null;
+                if (assetType === 'stock' && _bpMktData?.stock) {
+                    marketData = _bpMktData.stock;
+                } else if (assetType === 'bond' && _bpMktData?.bond) {
+                    marketData = _bpMktData.bond;
+                }
+                
+                if (marketData) {
+                    const tickDiff = parseFloat(marketData['tick_diff']);
+                    const threshold = tickDiffConfig.threshold !== undefined ? tickDiffConfig.threshold : 0;
+                    
+                    if (!isNaN(tickDiff) && tickDiff < threshold) {
+                        console.log(`[filterByMarketConditions] [${assetType}] tick_diff=${tickDiff} < ${threshold}，过滤全部`);
+                        return [];
+                    }
+                }
+            }
+            
+            // 【修复】检查五个JSON指标（从每个数据条目的ext_indicators获取）
+            // 注意：这些指标存储在个债数据中，不是大盘数据
+            const jsonIndicators = ['slope_2m', 'slope_5m', 'slope_15m', 'vwap_bias', 'acceleration'];
+            
+            for (const key of jsonIndicators) {
                 const conditionConfig = config[key];
-                if (!conditionConfig) continue; // 未配置，跳过
+                if (!conditionConfig) continue;
                 
-                // 检查是否启用了该条件
-                let isEnabled = false;
-                if (key === 'tick_diff') {
-                    // tick_diff特殊处理：有filter标志或threshold非空
-                    isEnabled = conditionConfig.filter || 
-                             (conditionConfig.threshold !== null && conditionConfig.threshold !== undefined);
-                } else {
-                    // JSON指标：min或max有值即启用
-                    isEnabled = conditionConfig.min !== null || conditionConfig.max !== null;
+                // 检查是否启用了该条件（min或max有值）
+                const isEnabled = conditionConfig.min !== null || conditionConfig.max !== null;
+                if (!isEnabled) continue;
+                
+                const conditionDef = MARKET_CONDITIONS[key];
+                
+                // 【关键修复】从每个数据条目的ext_indicators获取指标值
+                // 如果所有条目都缺失该指标，则不过滤（视为条件不满足）
+                let hasValidData = false;
+                let allSatisfy = true;
+                
+                for (const item of data) {
+                    const val = getMarketIndicatorValue(item, conditionDef); // 从item获取，不是从marketData
+                    
+                    if (val === null) {
+                        // 该条目缺失数据，跳过（不过滤该条目）
+                        continue;
+                    }
+                    
+                    hasValidData = true;
+                    
+                    // 检查条件
+                    if (!checkInRange(val, conditionConfig.min, conditionConfig.max)) {
+                        // 该条目不满足条件，过滤掉
+                        allSatisfy = false;
+                        console.log(`[filterByMarketConditions] [${assetType}] ${item.bond_code || item.code} ${conditionDef.label}=${val} 不满足 [${conditionConfig.min}, ${conditionConfig.max}]`);
+                    }
                 }
                 
-                if (!isEnabled) continue; // 未启用，跳过
-                
-                // 获取指标值（兼容固定字段和JSON字段）
-                const val = getMarketIndicatorValue(marketData, conditionDef);
-                
-                if (val === null) {
-                    console.log(`[filterByMarketConditions] [${assetType}] ${conditionDef.label} 数据缺失，过滤全部`);
-                    return []; // 数据缺失，全部过滤（保守策略）
+                // 如果没有有效数据，跳过该条件（不过滤）
+                if (!hasValidData) {
+                    console.log(`[filterByMarketConditions] [${assetType}] ${conditionDef.label} 无有效数据，跳过该条件`);
+                    continue;
                 }
                 
-                // 获取阈值/区间
-                let min = null, max = null;
-                if (key === 'tick_diff') {
-                    // tick_diff特殊处理：>= threshold
-                    min = conditionConfig.threshold !== undefined ? conditionConfig.threshold : 0;
-                } else {
-                    // 其他指标：区间模式
-                    min = conditionConfig.min;
-                    max = conditionConfig.max;
-                }
-                
-                // 检查条件
-                if (!checkInRange(val, min, max)) {
-                    console.log(`[filterByMarketConditions] [${assetType}] ${conditionDef.label}=${val} 不满足条件 [${min}, ${max}]`);
-                    return []; // 条件不满足，全部过滤
+                // 如果所有条目都不满足，返回空数组
+                if (!allSatisfy) {
+                    console.log(`[filterByMarketConditions] [${assetType}] ${conditionDef.label} 条件不满足，过滤全部`);
+                    return [];
                 }
             }
             
