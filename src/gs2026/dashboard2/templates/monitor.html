@@ -1804,7 +1804,8 @@
             showRefreshIndicator('bond');
             
             const timeStr = _timestamps.length ? _timestamps[_timestamps.length - 1] : '';
-            const limit = _stockLimitCount || 500;
+            // 【全债模式】展示全部：limit=0 表示不限制条数，返回所有有债券的股票/全部债券
+            const limit = 0;
             
             try {
                 let url = `/api/monitor/all-bond-ranking?limit=${limit}`;
