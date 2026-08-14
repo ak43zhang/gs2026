@@ -5366,7 +5366,7 @@
             _sellLogRefreshInterval = setInterval(() => {
                 const panel = document.getElementById('bond-sell-log-panel');
                 if (panel && panel.style.display !== 'none') {
-                    renderBondSellLogPanel();
+                    renderBondSellLogPanel(true); // 【修改】传入true表示平滑刷新
                 }
             }, 5000); // 5秒刷新一次
         }
@@ -5380,11 +5380,27 @@
 
         // ==================== 渲染函数（修改版）====================
 
-        function renderBondSellLogPanel() {
+        /**
+         * 【修改】渲染操作记录面板
+         * @param {boolean} smoothRefresh - 是否平滑刷新（保留滚动位置）
+         */
+        function renderBondSellLogPanel(smoothRefresh = false) {
             const panel = document.getElementById('bond-sell-log-panel');
             if (!panel) return;
+
+            // 【新增】平滑刷新：保存滚动位置
+            let scrollTop = 0;
+            let scrollContainer = null;
+            if (smoothRefresh) {
+                scrollContainer = panel.querySelector('[data-scroll-container]');
+                if (scrollContainer) {
+                    scrollTop = scrollContainer.scrollTop;
+                }
+            }
+
             const log = loadSellLog();
-            let html = '<div style="padding:10px;max-height:400px;overflow-y:auto;">';
+            // 【修改】添加data-scroll-container标记以便保存滚动位置
+            let html = '<div data-scroll-container style="padding:10px;max-height:400px;overflow-y:auto;">';
             html += '<h4 style="margin:0 0 10px 0;">操作记录</h4>';
             if (!log.logs || log.logs.length === 0) {
                 html += '<div style="color:#999;padding:20px;text-align:center;">暂无记录</div>';
@@ -5486,6 +5502,14 @@
             html += '</div>';
             html += '</div>';
             panel.innerHTML = html;
+
+            // 【新增】平滑刷新：恢复滚动位置
+            if (smoothRefresh && scrollTop > 0) {
+                const newScrollContainer = panel.querySelector('[data-scroll-container]');
+                if (newScrollContainer) {
+                    newScrollContainer.scrollTop = scrollTop;
+                }
+            }
         }
         function clearSellLog() {
             if (!confirm('确定清空所有操作记录？')) return;
