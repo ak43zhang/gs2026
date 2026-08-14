@@ -37,7 +37,7 @@ class Config:
     # MySQL配置（从统一配置读取）
     _config = config_util.load_config()
     _mysql_config = _config.get('mysql', {})
-    MYSQL_HOST = _mysql_config.get('host', '192.168.0.101')
+    MYSQL_HOST = _mysql_config.get('host', '192.168.0.102')
     MYSQL_PORT = _mysql_config.get('port', 3306)
     MYSQL_USER = _mysql_config.get('user', 'root')
     MYSQL_PASSWORD = _mysql_config.get('password', '123456')

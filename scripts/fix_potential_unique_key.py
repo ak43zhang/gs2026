@@ -8,7 +8,7 @@
 """
 from sqlalchemy import create_engine, text
 
-DB_URL = "mysql+pymysql://root:123456@192.168.0.101:3306/gs?charset=utf8mb4"
+DB_URL = "mysql+pymysql://root:123456@192.168.0.102:3306/gs?charset=utf8mb4"
 
 def fix_unique_key():
     engine = create_engine(DB_URL)

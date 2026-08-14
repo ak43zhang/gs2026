@@ -2,7 +2,7 @@
 import traceback
 try:
     from sqlalchemy import create_engine, text
-    url = 'mysql+pymysql://root:123456@192.168.0.101:3306/gs?charset=utf8mb4'
+    url = 'mysql+pymysql://root:123456@192.168.0.102:3306/gs?charset=utf8mb4'
     e = create_engine(url, connect_args={'connect_timeout': 10})
     with e.connect() as conn:
         r = conn.execute(text(

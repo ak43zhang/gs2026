@@ -50,7 +50,7 @@ from sqlalchemy import create_engine, text
 # 回填配置 - 所有参数集中在此修改
 CONFIG = {
     # 数据库配置
-    'DB_URL': "mysql+pymysql://root:123456@192.168.0.101:3306/gs?charset=utf8",
+    'DB_URL': "mysql+pymysql://root:123456@192.168.0.102:3306/gs?charset=utf8",
     'TABLE_PREFIX': "monitor_zq_sssj_",
     
     # 默认回填字段

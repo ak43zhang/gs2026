@@ -9,7 +9,7 @@ def clean_space():
     try:
         print("正在连接MySQL...")
         conn = pymysql.connect(
-            host='192.168.0.101',
+            host='192.168.0.102',
             port=3306,
             user='root',
             password='123456',

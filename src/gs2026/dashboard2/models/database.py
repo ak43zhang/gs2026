@@ -9,14 +9,14 @@ from sqlalchemy.pool import QueuePool
 # 数据库配置
 DATABASE_CONFIG = {
     'gs': {
-        'host': '192.168.0.101',
+        'host': '192.168.0.102',
         'port': 3306,
         'database': 'gs',
         'user': 'root',
         'password': '123456'
     },
     'gs_platform': {
-        'host': '192.168.0.101',
+        'host': '192.168.0.102',
         'port': 3306,
         'database': 'gs_platform',
         'user': 'root',

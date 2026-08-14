@@ -6,7 +6,7 @@ from sqlalchemy import create_engine, text
 
 # 连接
 r = redis.Redis(host='localhost', port=6379, decode_responses=False)
-engine = create_engine('mysql+pymysql://root:123456@192.168.0.101:3306/gs?charset=utf8')
+engine = create_engine('mysql+pymysql://root:123456@192.168.0.102:3306/gs?charset=utf8')
 
 date_str = "20260717"
 bonds = [

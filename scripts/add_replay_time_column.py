@@ -12,7 +12,7 @@ if str(project_root) not in sys.path:
 from sqlalchemy import create_engine, text
 
 # 直接配置数据库连接
-DB_URL = "mysql+pymysql://root:123456@192.168.0.101:3306/gs?charset=utf8mb4"
+DB_URL = "mysql+pymysql://root:123456@192.168.0.102:3306/gs?charset=utf8mb4"
 
 def add_replay_time_column():
     engine = create_engine(DB_URL)

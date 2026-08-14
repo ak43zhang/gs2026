@@ -20,7 +20,7 @@ TABLE_NAME = 'monitor_zq_apqd_20260810'   # 表名
 DRY_RUN = False                            # True=只预览不写入, False=实际写入
 # ========================================
 
-DB_URL = 'mysql+pymysql://root:123456@192.168.0.101:3306/gs'
+DB_URL = 'mysql+pymysql://root:123456@192.168.0.102:3306/gs'
 
 
 def main():

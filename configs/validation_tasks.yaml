@@ -2,7 +2,7 @@
 global:
   # MySQL连接配置（可选，默认使用项目配置）
   mysql:
-    host: "192.168.0.101"
+    host: "192.168.0.102"
     port: 3306
     user: "root"
     password: "${MYSQL_PASSWORD}"

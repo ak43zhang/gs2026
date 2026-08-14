@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 from sqlalchemy import create_engine, text
 
-DB_URI = 'mysql+pymysql://root:123456@192.168.0.101:3306/gs'
+DB_URI = 'mysql+pymysql://root:123456@192.168.0.102:3306/gs'
 DEFAULT_OUTPUT = r'D:\gsdata2\mysql_achieve'
 DEFAULT_DAYS = 30
 TARGET_PART_MB = 128  # target size per parquet part

@@ -54,7 +54,7 @@ class ProxyUsageLogger:
                     from gs2026.common import config_util
                     self._db_url = config_util.get_config("common.url")
                 except Exception:
-                    self._db_url = 'mysql+pymysql://root:123456@192.168.0.101:3306/gs'
+                    self._db_url = 'mysql+pymysql://root:123456@192.168.0.102:3306/gs'
             try:
                 self._engine = create_engine(
                     self._db_url,

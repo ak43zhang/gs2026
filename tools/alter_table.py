@@ -3,7 +3,7 @@
 """
 from sqlalchemy import create_engine, text
 
-engine = create_engine('mysql+pymysql://root:123456@192.168.0.101:3306/gs')
+engine = create_engine('mysql+pymysql://root:123456@192.168.0.102:3306/gs')
 
 with engine.connect() as conn:
     # 添加record_id字段

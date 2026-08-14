@@ -10,7 +10,7 @@ from sqlalchemy import create_engine, text
 from gs2026.utils import config_util
 _config = config_util.load_config()
 _mysql_config = _config.get('mysql', {})
-host = _mysql_config.get('host', '192.168.0.101')
+host = _mysql_config.get('host', '192.168.0.102')
 port = _mysql_config.get('port', 3306)
 user = _mysql_config.get('user', 'root')
 password = _mysql_config.get('password', '123456')

@@ -2,7 +2,7 @@ import sys
 sys.path.insert(0, r'F:\pyworkspace2026\gs2026\src')
 import pymysql
 
-conn = pymysql.connect(host='192.168.0.101', port=3306, user='root', password='123456', database='gs', connect_timeout=10)
+conn = pymysql.connect(host='192.168.0.102', port=3306, user='root', password='123456', database='gs', connect_timeout=10)
 cur = conn.cursor()
 
 # Check if green_bond_list table exists

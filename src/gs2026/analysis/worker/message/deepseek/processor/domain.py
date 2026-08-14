@@ -34,7 +34,7 @@ logger = log_util.setup_logger(str(Path(__file__).absolute()))
 # 配置
 url: str = config_util.get_config('common.url')
 if not url:
-    mysql_host = config_util.get_config('mysql.host', '192.168.0.101')
+    mysql_host = config_util.get_config('mysql.host', '192.168.0.102')
     mysql_port = config_util.get_config('mysql.port', 3306)
     mysql_user = config_util.get_config('mysql.user', 'root')
     mysql_password = config_util.get_config('mysql.password', '123456')
