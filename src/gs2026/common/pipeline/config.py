@@ -42,6 +42,18 @@ class FilterConfig:
     stock_market_tick_diff_filter: bool = False   # 启用股票大盘Tick差过滤
     stock_market_tick_diff_threshold: float = 0.0  # 股票大盘Tick差阈值
 
+    # 【新增】股票大盘JSON指标条件（五个指标，区间模式）
+    stock_mkt_slope_2m_min: Optional[float] = None   # 大盘加权斜率(2min)最小值
+    stock_mkt_slope_2m_max: Optional[float] = None   # 大盘加权斜率(2min)最大值
+    stock_mkt_slope_5m_min: Optional[float] = None   # 大盘加权斜率(5min)最小值
+    stock_mkt_slope_5m_max: Optional[float] = None   # 大盘加权斜率(5min)最大值
+    stock_mkt_slope_15m_min: Optional[float] = None  # 大盘加权斜率(15min)最小值
+    stock_mkt_slope_15m_max: Optional[float] = None  # 大盘加权斜率(15min)最大值
+    stock_mkt_vwap_bias_min: Optional[float] = None  # 大盘VWAP偏离最小值
+    stock_mkt_vwap_bias_max: Optional[float] = None  # 大盘VWAP偏离最大值
+    stock_mkt_acceleration_min: Optional[float] = None  # 大盘价格加速度最小值
+    stock_mkt_acceleration_max: Optional[float] = None  # 大盘价格加速度最大值
+
     # 【新增】股票停攻时长条件
     stock_stop_duration_lt: int = 0            # 停攻时长小于N秒，0=不启用
     stock_stop_duration_lt_mode: str = 'ranking'
@@ -75,6 +87,18 @@ class FilterConfig:
     # 【新增】债券大盘条件
     bond_market_tick_diff_filter: bool = False   # 启用债券大盘Tick差过滤
     bond_market_tick_diff_threshold: float = 0.0  # 债券大盘Tick差阈值
+
+    # 【新增】债券大盘JSON指标条件（五个指标，区间模式）
+    bond_mkt_slope_2m_min: Optional[float] = None   # 大盘加权斜率(2min)最小值
+    bond_mkt_slope_2m_max: Optional[float] = None   # 大盘加权斜率(2min)最大值
+    bond_mkt_slope_5m_min: Optional[float] = None   # 大盘加权斜率(5min)最小值
+    bond_mkt_slope_5m_max: Optional[float] = None   # 大盘加权斜率(5min)最大值
+    bond_mkt_slope_15m_min: Optional[float] = None  # 大盘加权斜率(15min)最小值
+    bond_mkt_slope_15m_max: Optional[float] = None  # 大盘加权斜率(15min)最大值
+    bond_mkt_vwap_bias_min: Optional[float] = None  # 大盘VWAP偏离最小值
+    bond_mkt_vwap_bias_max: Optional[float] = None  # 大盘VWAP偏离最大值
+    bond_mkt_acceleration_min: Optional[float] = None  # 大盘价格加速度最小值
+    bond_mkt_acceleration_max: Optional[float] = None  # 大盘价格加速度最大值
 
     # 【新增】债券停攻时长条件
     bond_stop_duration_lt: int = 0             # 停攻时长小于N秒，0=不启用
@@ -150,6 +174,17 @@ class FilterConfig:
             # 【新增】股票大盘条件
             stock_market_tick_diff_filter=_bool('stock_market_tick_diff_filter'),
             stock_market_tick_diff_threshold=_float('stock_market_tick_diff_threshold', default=0.0),
+            # 【新增】股票大盘JSON指标条件（五个指标，区间模式）
+            stock_mkt_slope_2m_min=_float('stock_mkt_slope_2m_min', default=None),
+            stock_mkt_slope_2m_max=_float('stock_mkt_slope_2m_max', default=None),
+            stock_mkt_slope_5m_min=_float('stock_mkt_slope_5m_min', default=None),
+            stock_mkt_slope_5m_max=_float('stock_mkt_slope_5m_max', default=None),
+            stock_mkt_slope_15m_min=_float('stock_mkt_slope_15m_min', default=None),
+            stock_mkt_slope_15m_max=_float('stock_mkt_slope_15m_max', default=None),
+            stock_mkt_vwap_bias_min=_float('stock_mkt_vwap_bias_min', default=None),
+            stock_mkt_vwap_bias_max=_float('stock_mkt_vwap_bias_max', default=None),
+            stock_mkt_acceleration_min=_float('stock_mkt_acceleration_min', default=None),
+            stock_mkt_acceleration_max=_float('stock_mkt_acceleration_max', default=None),
             # 【新增】股票停攻时长条件
             stock_stop_duration_lt=_int('stock_stop_duration_lt', 'stop_duration_lt'),
             stock_stop_duration_lt_mode=_mode('stock_stop_duration_lt_mode', 'stop_duration_lt_mode'),
@@ -181,6 +216,17 @@ class FilterConfig:
             # 【新增】债券大盘条件
             bond_market_tick_diff_filter=_bool('bond_market_tick_diff_filter'),
             bond_market_tick_diff_threshold=_float('bond_market_tick_diff_threshold', default=0.0),
+            # 【新增】债券大盘JSON指标条件（五个指标，区间模式）
+            bond_mkt_slope_2m_min=_float('bond_mkt_slope_2m_min', default=None),
+            bond_mkt_slope_2m_max=_float('bond_mkt_slope_2m_max', default=None),
+            bond_mkt_slope_5m_min=_float('bond_mkt_slope_5m_min', default=None),
+            bond_mkt_slope_5m_max=_float('bond_mkt_slope_5m_max', default=None),
+            bond_mkt_slope_15m_min=_float('bond_mkt_slope_15m_min', default=None),
+            bond_mkt_slope_15m_max=_float('bond_mkt_slope_15m_max', default=None),
+            bond_mkt_vwap_bias_min=_float('bond_mkt_vwap_bias_min', default=None),
+            bond_mkt_vwap_bias_max=_float('bond_mkt_vwap_bias_max', default=None),
+            bond_mkt_acceleration_min=_float('bond_mkt_acceleration_min', default=None),
+            bond_mkt_acceleration_max=_float('bond_mkt_acceleration_max', default=None),
             # 【新增】债券停攻时长条件
             bond_stop_duration_lt=_int('bond_stop_duration_lt', 'stop_duration_lt'),
             bond_stop_duration_lt_mode=_mode('bond_stop_duration_lt_mode', 'stop_duration_lt_mode'),
@@ -213,6 +259,17 @@ class FilterConfig:
             # 【新增】股票大盘条件
             'stock_market_tick_diff_filter': self.stock_market_tick_diff_filter,
             'stock_market_tick_diff_threshold': self.stock_market_tick_diff_threshold,
+            # 【新增】股票大盘JSON指标条件（五个指标，区间模式）
+            'stock_mkt_slope_2m_min': self.stock_mkt_slope_2m_min,
+            'stock_mkt_slope_2m_max': self.stock_mkt_slope_2m_max,
+            'stock_mkt_slope_5m_min': self.stock_mkt_slope_5m_min,
+            'stock_mkt_slope_5m_max': self.stock_mkt_slope_5m_max,
+            'stock_mkt_slope_15m_min': self.stock_mkt_slope_15m_min,
+            'stock_mkt_slope_15m_max': self.stock_mkt_slope_15m_max,
+            'stock_mkt_vwap_bias_min': self.stock_mkt_vwap_bias_min,
+            'stock_mkt_vwap_bias_max': self.stock_mkt_vwap_bias_max,
+            'stock_mkt_acceleration_min': self.stock_mkt_acceleration_min,
+            'stock_mkt_acceleration_max': self.stock_mkt_acceleration_max,
             # 【新增】股票停攻时长条件
             'stock_stop_duration_lt': self.stock_stop_duration_lt,
             'stock_stop_duration_lt_mode': self.stock_stop_duration_lt_mode,
@@ -241,6 +298,17 @@ class FilterConfig:
             # 【新增】债券大盘条件
             'bond_market_tick_diff_filter': self.bond_market_tick_diff_filter,
             'bond_market_tick_diff_threshold': self.bond_market_tick_diff_threshold,
+            # 【新增】债券大盘JSON指标条件（五个指标，区间模式）
+            'bond_mkt_slope_2m_min': self.bond_mkt_slope_2m_min,
+            'bond_mkt_slope_2m_max': self.bond_mkt_slope_2m_max,
+            'bond_mkt_slope_5m_min': self.bond_mkt_slope_5m_min,
+            'bond_mkt_slope_5m_max': self.bond_mkt_slope_5m_max,
+            'bond_mkt_slope_15m_min': self.bond_mkt_slope_15m_min,
+            'bond_mkt_slope_15m_max': self.bond_mkt_slope_15m_max,
+            'bond_mkt_vwap_bias_min': self.bond_mkt_vwap_bias_min,
+            'bond_mkt_vwap_bias_max': self.bond_mkt_vwap_bias_max,
+            'bond_mkt_acceleration_min': self.bond_mkt_acceleration_min,
+            'bond_mkt_acceleration_max': self.bond_mkt_acceleration_max,
             # 【新增】债券停攻时长条件
             'bond_stop_duration_lt': self.bond_stop_duration_lt,
             'bond_stop_duration_lt_mode': self.bond_stop_duration_lt_mode,
@@ -265,6 +333,17 @@ class FilterConfig:
             self.stock_min1_change_max is not None,
             # 【新增】停攻时长
             self.stock_stop_duration_lt > 0,
+            # 【新增】大盘JSON指标条件（五个指标）
+            self.stock_mkt_slope_2m_min is not None,
+            self.stock_mkt_slope_2m_max is not None,
+            self.stock_mkt_slope_5m_min is not None,
+            self.stock_mkt_slope_5m_max is not None,
+            self.stock_mkt_slope_15m_min is not None,
+            self.stock_mkt_slope_15m_max is not None,
+            self.stock_mkt_vwap_bias_min is not None,
+            self.stock_mkt_vwap_bias_max is not None,
+            self.stock_mkt_acceleration_min is not None,
+            self.stock_mkt_acceleration_max is not None,
         ])
 
     def is_bond_filter_active(self) -> bool:
@@ -286,4 +365,15 @@ class FilterConfig:
             self.bond_change_max is not None,
             # 【新增】停攻时长
             self.bond_stop_duration_lt > 0,
+            # 【新增】大盘JSON指标条件（五个指标）
+            self.bond_mkt_slope_2m_min is not None,
+            self.bond_mkt_slope_2m_max is not None,
+            self.bond_mkt_slope_5m_min is not None,
+            self.bond_mkt_slope_5m_max is not None,
+            self.bond_mkt_slope_15m_min is not None,
+            self.bond_mkt_slope_15m_max is not None,
+            self.bond_mkt_vwap_bias_min is not None,
+            self.bond_mkt_vwap_bias_max is not None,
+            self.bond_mkt_acceleration_min is not None,
+            self.bond_mkt_acceleration_max is not None,
         ])
