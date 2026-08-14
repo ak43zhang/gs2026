@@ -4825,3 +4825,256 @@ def get_current_filters():
             'message': str(e),
             'data': None
         }), 500
+
+
+# ==================== 全债模式API ====================
+
+@monitor_bp.route('/all-bond-ranking', methods=['GET'])
+def get_all_bond_ranking():
+    """
+    获取全债模式数据
+    
+    以sssj表为主，上攻表为辅，返回所有包含债券的股票数据
+    
+    Query Args:
+        time: 时间字符串 (可选)
+        date: 日期 (可选，默认今天)
+        limit: 限制条数 (可选，默认500)
+        
+    Returns:
+        {
+            "success": True,
+            "data": {
+                "stocks": [...],  # 股票列表
+                "bonds": [...]    # 债券列表
+            }
+        }
+    """
+    try:
+        from sqlalchemy import text
+        import pandas as pd
+        
+        date = request.args.get('date')
+        time_str = request.args.get('time')
+        limit = int(request.args.get('limit', 500))
+        
+        if not date:
+            date = datetime.now().strftime('%Y%m%d')
+        date = date.replace('-', '')
+        
+        if not time_str:
+            time_str = datetime.now().strftime('%H:%M:%S')
+        
+        engine = _get_shared_engine()
+        
+        # 表名
+        stock_sssj_table = f"monitor_gp_sssj_{date}"
+        bond_sssj_table = f"monitor_zq_sssj_{date}"
+        stock_attack_table = f"monitor_gp_sg_{date}"
+        bond_attack_table = f"monitor_zq_sg_{date}"
+        
+        # ========== 1. 从sssj表获取所有有债券的股票 ==========
+        stock_sssj_query = f"""
+            SELECT 
+                s.stock_code as code,
+                s.short_name as name,
+                s.price,
+                s.change_pct,
+                s.volume,
+                s.amount,
+                s.bond_code,
+                s.bond_name,
+                s.time,
+                s.main_net as main_net_amount
+            FROM {stock_sssj_table} s
+            WHERE s.bond_code IS NOT NULL 
+              AND s.bond_code != ''
+              AND s.time = '{time_str}'
+            ORDER BY s.change_pct DESC
+            {f'LIMIT {limit}' if limit > 0 else ''}
+        """
+        
+        # ========== 2. 从上攻表获取上攻数据 ==========
+        stock_attack_query = f"""
+            SELECT 
+                code,
+                count,
+                momentum,
+                amount as attack_amount,
+                total_score,
+                industry,
+                concept,
+                price,
+                change_pct,
+                main_net_amount
+            FROM {stock_attack_table}
+            WHERE time = '{time_str}'
+        """
+        
+        with engine.connect() as conn:
+            # 获取sssj数据
+            stock_sssj_df = pd.read_sql(text(stock_sssj_query), conn)
+            
+            # 获取上攻数据
+            try:
+                stock_attack_df = pd.read_sql(text(stock_attack_query), conn)
+            except Exception as e:
+                print(f"[AllBond] 上攻表查询失败: {e}")
+                stock_attack_df = pd.DataFrame()
+            
+            # 合并数据
+            if not stock_attack_df.empty and not stock_sssj_df.empty:
+                stock_attack_df = stock_attack_df.rename(columns={
+                    'price': 'attack_price',
+                    'change_pct': 'attack_change_pct',
+                    'main_net_amount': 'attack_main_net'
+                })
+                stock_df = stock_sssj_df.merge(
+                    stock_attack_df,
+                    on='code',
+                    how='left'
+                )
+            else:
+                stock_df = stock_sssj_df.copy()
+                # 添加空的上攻字段
+                for col in ['count', 'momentum', 'attack_amount', 'total_score', 'industry', 'concept']:
+                    stock_df[col] = None
+            
+            # 转换为目标格式
+            stocks = []
+            for _, row in stock_df.iterrows():
+                stock = {
+                    # sssj表基础字段（必有）
+                    'code': str(row['code']),
+                    'name': str(row['name']),
+                    'price': float(row['price']) if pd.notna(row['price']) else None,
+                    'change_pct': float(row['change_pct']) if pd.notna(row['change_pct']) else None,
+                    'volume': float(row['volume']) if pd.notna(row['volume']) else None,
+                    'amount': float(row['amount']) if pd.notna(row['amount']) else None,
+                    'main_net_amount': float(row['main_net_amount']) if pd.notna(row['main_net_amount']) else None,
+                    'bond_code': str(row['bond_code']) if pd.notna(row['bond_code']) else None,
+                    'bond_name': str(row['bond_name']) if pd.notna(row['bond_name']) else None,
+                    
+                    # 上攻字段（可能没有）
+                    'count': int(row['count']) if pd.notna(row.get('count')) else None,
+                    'momentum': float(row['momentum']) if pd.notna(row.get('momentum')) else None,
+                    'attack_amount': float(row['attack_amount']) if pd.notna(row.get('attack_amount')) else None,
+                    'total_score': float(row['total_score']) if pd.notna(row.get('total_score')) else None,
+                    'industry': str(row['industry']) if pd.notna(row.get('industry')) else None,
+                    'concept': str(row['concept']) if pd.notna(row.get('concept')) else None,
+                    
+                    # 标记是否有上攻数据
+                    'has_attack': pd.notna(row.get('count'))
+                }
+                stocks.append(stock)
+        
+        # ========== 3. 债券数据（类似逻辑）==========
+        # 从sssj表获取所有债券
+        bond_sssj_query = f"""
+            SELECT 
+                bond_code as code,
+                bond_name as name,
+                price,
+                change_pct,
+                volume,
+                amount,
+                stock_code,
+                stock_name,
+                time,
+                main_net as main_net_amount
+            FROM {bond_sssj_table}
+            WHERE time = '{time_str}'
+            ORDER BY change_pct DESC
+            {f'LIMIT {limit}' if limit > 0 else ''}
+        """
+        
+        # 债券上攻数据
+        bond_attack_query = f"""
+            SELECT 
+                code,
+                count,
+                momentum,
+                amount as attack_amount,
+                total_score,
+                price,
+                change_pct,
+                main_net_amount
+            FROM {bond_attack_table}
+            WHERE time = '{time_str}'
+        """
+        
+        with engine.connect() as conn:
+            # 获取sssj数据
+            bond_sssj_df = pd.read_sql(text(bond_sssj_query), conn)
+            
+            # 获取上攻数据
+            try:
+                bond_attack_df = pd.read_sql(text(bond_attack_query), conn)
+            except Exception as e:
+                print(f"[AllBond] 债券上攻表查询失败: {e}")
+                bond_attack_df = pd.DataFrame()
+            
+            # 合并数据
+            if not bond_attack_df.empty and not bond_sssj_df.empty:
+                bond_attack_df = bond_attack_df.rename(columns={
+                    'price': 'attack_price',
+                    'change_pct': 'attack_change_pct',
+                    'main_net_amount': 'attack_main_net'
+                })
+                bond_df = bond_sssj_df.merge(
+                    bond_attack_df,
+                    on='code',
+                    how='left'
+                )
+            else:
+                bond_df = bond_sssj_df.copy()
+                for col in ['count', 'momentum', 'attack_amount', 'total_score']:
+                    bond_df[col] = None
+            
+            # 转换为目标格式
+            bonds = []
+            for _, row in bond_df.iterrows():
+                bond = {
+                    # sssj表基础字段
+                    'code': str(row['code']),
+                    'name': str(row['name']),
+                    'price': float(row['price']) if pd.notna(row['price']) else None,
+                    'change_pct': float(row['change_pct']) if pd.notna(row['change_pct']) else None,
+                    'volume': float(row['volume']) if pd.notna(row['volume']) else None,
+                    'amount': float(row['amount']) if pd.notna(row['amount']) else None,
+                    'main_net_amount': float(row['main_net_amount']) if pd.notna(row['main_net_amount']) else None,
+                    'stock_code': str(row['stock_code']) if pd.notna(row['stock_code']) else None,
+                    'stock_name': str(row['stock_name']) if pd.notna(row['stock_name']) else None,
+                    
+                    # 上攻字段
+                    'count': int(row['count']) if pd.notna(row.get('count')) else None,
+                    'momentum': float(row['momentum']) if pd.notna(row.get('momentum')) else None,
+                    'attack_amount': float(row['attack_amount']) if pd.notna(row.get('attack_amount')) else None,
+                    'total_score': float(row['total_score']) if pd.notna(row.get('total_score')) else None,
+                    
+                    # 标记是否有上攻数据
+                    'has_attack': pd.notna(row.get('count'))
+                }
+                bonds.append(bond)
+        
+        return jsonify({
+            'success': True,
+            'data': {
+                'stocks': stocks,
+                'bonds': bonds,
+                'count': {
+                    'stocks': len(stocks),
+                    'bonds': len(bonds)
+                }
+            }
+        })
+        
+    except Exception as e:
+        import traceback
+        print(f"[AllBond] API错误: {e}")
+        print(traceback.format_exc())
+        return jsonify({
+            'success': False,
+            'message': str(e),
+            'data': {'stocks': [], 'bonds': []}
+        }), 500
