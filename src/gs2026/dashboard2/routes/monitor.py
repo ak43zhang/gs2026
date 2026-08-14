@@ -4873,9 +4873,8 @@ def get_all_bond_ranking():
         
         # 表名
         stock_sssj_table = f"monitor_gp_sssj_{date}"
-        stock_attack_table = f"monitor_gp_top30_{date}"
         bond_sssj_table = f"monitor_zq_sssj_{date}"
-        bond_attack_table = f"monitor_zq_top30_{date}"
+        # 注意：上攻数据从sg表获取，不是top30表
         
         # ========== 1. 从Redis获取股票sssj数据（主数据源）==========
         stock_sssj_df = None
@@ -4941,11 +4940,14 @@ def get_all_bond_ranking():
         
         print(f"[AllBond] 有债券映射的股票: {len(stocks)}条")
         
-        # ========== 4. 从top30表补充上攻数据 ==========
+        # ========== 4. 从sg上攻表补充上攻数据 ==========
         if stocks:
-            # 从Redis获取top30数据
+            # 使用monitor_gp_sg_表（上攻表）而非monitor_gp_top30_表
+            sg_table = f"monitor_gp_sg_{date}"
+            
+            # 从Redis获取sg数据
             attack_df = None
-            redis_key = f"{stock_attack_table}:{time_str}"
+            redis_key = f"{sg_table}:{time_str}"
             try:
                 attack_df = redis_util.load_dataframe_by_key(redis_key, use_compression=False)
             except Exception:
@@ -4963,7 +4965,7 @@ def get_all_bond_ranking():
                         total_score,
                         industry,
                         concept
-                    FROM {stock_attack_table}
+                    FROM {sg_table}
                     WHERE time = :time_str
                 """)
                 with engine.connect() as conn:
@@ -5063,10 +5065,13 @@ def get_all_bond_ranking():
                 }
                 bonds.append(bond)
         
-        # 从top30表补充债券上攻数据
+        # 从sg上攻表补充债券上攻数据
         if bonds:
+            # 使用monitor_zq_sg_表（上攻表）而非monitor_zq_top30_表
+            zq_sg_table = f"monitor_zq_sg_{date}"
+            
             attack_df = None
-            redis_key = f"{bond_attack_table}:{time_str}"
+            redis_key = f"{zq_sg_table}:{time_str}"
             try:
                 attack_df = redis_util.load_dataframe_by_key(redis_key, use_compression=False)
             except Exception:
@@ -5076,7 +5081,7 @@ def get_all_bond_ranking():
                 engine = _get_shared_engine()
                 sql = text(f"""
                     SELECT code, count, momentum, amount, total_score
-                    FROM {bond_attack_table}
+                    FROM {zq_sg_table}
                     WHERE time = :time_str
                 """)
                 with engine.connect() as conn:
