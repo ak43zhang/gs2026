@@ -14,7 +14,7 @@ if str(project_root) not in sys.path:
 
 # 导入ProcessManager（使用单例模式）
 try:
-    from gs2026.dashboard.services.process_manager import process_manager
+    from gs2026.dashboard2.services.process_manager import process_manager
     PM_AVAILABLE = True
 except ImportError as e:
     print(f"Warning: Failed to import ProcessManager: {e}")

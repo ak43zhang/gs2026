@@ -13,7 +13,7 @@ if str(project_root) not in sys.path:
 from gs2026.dashboard2.routes.analysis_modules import ANALYSIS_MODULES
 
 try:
-    from gs2026.dashboard.services.process_manager import process_manager
+    from gs2026.dashboard2.services.process_manager import process_manager
     PM_AVAILABLE = True
 except ImportError as e:
     print(f"[WARNING] ProcessManager not available: {e}")
