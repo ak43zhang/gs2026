@@ -918,6 +918,11 @@ def _get_bond_change_pct_batch(date: str, time_str: str, bond_codes: list) -> di
                 if 'min1_amount' in df.columns:
                     min1_amt_map = df.set_index(code_col)['min1_amount'].to_dict()
 
+                # 【新增】提取ext_indicators
+                ext_indicators_map = {}
+                if 'ext_indicators' in df.columns:
+                    ext_indicators_map = df.set_index(code_col)['ext_indicators'].to_dict()
+
                 for code in result:
 
                     result[code] = {
@@ -926,6 +931,7 @@ def _get_bond_change_pct_batch(date: str, time_str: str, bond_codes: list) -> di
                         'amount': amount_map.get(code, 0),
                         'min1_change_pct': min1_pct_map.get(code),
                         'min1_amount': min1_amt_map.get(code),
+                        'ext_indicators': ext_indicators_map.get(code),
                     }
 
 
@@ -1235,6 +1241,9 @@ def _enrich_bond_data(bonds: list, date: str, time_str: str = None) -> list:
                 bond['min1_change_pct'] = val.get('min1_change_pct')
 
                 bond['min1_amount'] = val.get('min1_amount')
+
+                # 【新增】ext_indicators
+                bond['ext_indicators'] = val.get('ext_indicators')
 
             else:
 
@@ -2832,7 +2841,7 @@ def _get_bond_change_pct_from_mysql(date: str, time_str: str, bond_codes: list) 
 
         existing_cols = _get_table_columns(table_name)
 
-        want_cols = ['bond_code', 'change_pct', 'price', 'amount', 'min1_change_pct', 'min1_amount']
+        want_cols = ['bond_code', 'change_pct', 'price', 'amount', 'min1_change_pct', 'min1_amount', 'ext_indicators']
 
         safe_cols = [c for c in want_cols if not existing_cols or c in existing_cols]
 
@@ -2880,9 +2889,12 @@ def _get_bond_change_pct_from_mysql(date: str, time_str: str, bond_codes: list) 
                     min1_pct_map = df.set_index('bond_code')['min1_change_pct'].to_dict() if 'min1_change_pct' in df.columns else {}
                     min1_amt_map = df.set_index('bond_code')['min1_amount'].to_dict() if 'min1_amount' in df.columns else {}
 
+                    # 【新增】提取ext_indicators
+                    ext_indicators_map = df.set_index('bond_code')['ext_indicators'].to_dict() if 'ext_indicators' in df.columns else {}
+
                     for code in result:
 
-                        result[code] = {'change_pct': result[code], 'price': price_map.get(code, '-'), 'amount': amount_map.get(code, 0), 'min1_change_pct': min1_pct_map.get(code), 'min1_amount': min1_amt_map.get(code)}
+                        result[code] = {'change_pct': result[code], 'price': price_map.get(code, '-'), 'amount': amount_map.get(code, 0), 'min1_change_pct': min1_pct_map.get(code), 'min1_amount': min1_amt_map.get(code), 'ext_indicators': ext_indicators_map.get(code)}
 
                 return result
 

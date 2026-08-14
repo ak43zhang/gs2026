@@ -3379,8 +3379,36 @@
                     const v = item.stop_duration_str;
                     return `<td>${v !== undefined && v !== null ? v : '-'}</td>`;
                 }
-                default:
-                    return `<td>${item[col.key] !== undefined && item[col.key] !== null ? item[col.key] : '-'}</td>`;
+                default: {
+                    // 【修复】支持jsonField从ext_indicators解析
+                    let val = item[col.key];
+                    if (val === undefined || val === null) {
+                        // 尝试从ext_indicators解析
+                        if (col.jsonField && item[col.jsonField]) {
+                            try {
+                                const ext = typeof item[col.jsonField] === 'string' 
+                                    ? JSON.parse(item[col.jsonField]) 
+                                    : item[col.jsonField];
+                                val = ext[col.key];
+                            } catch (e) {
+                                val = null;
+                            }
+                        }
+                    }
+                    // 格式化数值
+                    if (val !== null && val !== undefined && !isNaN(parseFloat(val))) {
+                        const num = parseFloat(val);
+                        // 根据字段名判断精度
+                        if (col.key.includes('slope') || col.key.includes('acceleration')) {
+                            val = num.toFixed(4);
+                        } else if (col.key.includes('vwap') || col.key.includes('deviation')) {
+                            val = num.toFixed(4);
+                        } else {
+                            val = num.toFixed(2);
+                        }
+                    }
+                    return `<td>${val !== undefined && val !== null ? val : '-'}</td>`;
+                }
             }
         }
 
