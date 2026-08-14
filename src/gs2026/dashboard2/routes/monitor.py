@@ -4851,9 +4851,6 @@ def get_all_bond_ranking():
         }
     """
     try:
-        from sqlalchemy import text
-        import pandas as pd
-        
         date = request.args.get('date')
         time_str = request.args.get('time')
         limit = int(request.args.get('limit', 500))
@@ -4865,211 +4862,52 @@ def get_all_bond_ranking():
         if not time_str:
             time_str = datetime.now().strftime('%H:%M:%S')
         
-        # 表名
-        stock_sssj_table = f"monitor_gp_sssj_{date}"
-        bond_sssj_table = f"monitor_zq_sssj_{date}"
-        stock_attack_table = f"monitor_gp_sg_{date}"
-        bond_attack_table = f"monitor_zq_sg_{date}"
+        # ========== 1. 获取股票上攻数据（从top30表）==========
+        # 使用与股票上攻排行相同的逻辑
+        use_mysql = _is_historical(date)
+        stocks = _get_ranking_fast('stock', date, time_str, limit=0, use_cache=not use_mysql)
         
-        # ========== 1. 从Redis缓存获取股票sssj数据 ==========
-        # 使用与股票上攻排行相同的缓存机制
-        from gs2026.utils import redis_util
+        # ========== 2. 添加债券映射信息 ==========
+        # 使用 _enrich_stock_data 添加债券映射
+        stocks = _enrich_stock_data(stocks, date, time_str)
         
-        stock_codes = []
-        stock_sssj_df = None
+        # ========== 3. 添加涨跌幅和主力净流入 ==========
+        # 使用 _enrich_change_pct_and_main_net
+        stocks = _enrich_change_pct_and_main_net(stocks, date, time_str)
         
-        # 尝试从Redis获取
-        redis_key = f"{stock_sssj_table}:{time_str}"
+        # ========== 4. 过滤：只保留有债券映射的股票 ==========
+        stocks = [s for s in stocks if s.get('bond_code') and s.get('bond_code') != '-']
+        
+        # ========== 5. 添加绿名单标记 ==========
         try:
-            stock_sssj_df = redis_util.load_dataframe_by_key(redis_key, use_compression=False)
-        except Exception as e:
-            print(f"[AllBond] Redis获取股票sssj失败: {e}")
+            from gs2026.dashboard2.routes.green_bond_list_cache import get_green_bond_list
+            green_bond_set = get_green_bond_list()
+            for stock in stocks:
+                bond_code = stock.get('bond_code', '-')
+                stock['is_green_bond'] = (bond_code != '-' and bond_code in green_bond_set)
+        except Exception:
+            for stock in stocks:
+                stock['is_green_bond'] = False
         
-        # 如果Redis没有，从MySQL获取
-        if stock_sssj_df is None or stock_sssj_df.empty:
-            engine = _get_shared_engine()
-            # 使用正确的字段名（参考 _get_change_pct_and_main_net_batch）
-            stock_sssj_query = f"""
-                SELECT 
-                    stock_code as code,
-                    change_pct,
-                    price,
-                    cumulative_main_net,
-                    main_net_amount
-                FROM {stock_sssj_table}
-                WHERE time = '{time_str}'
-            """
-            with engine.connect() as conn:
-                stock_sssj_df = pd.read_sql(text(stock_sssj_query), conn)
+        # ========== 6. 添加红名单标记 ==========
+        try:
+            from gs2026.dashboard2.routes.red_list_cache import get_red_list
+            red_list = get_red_list()
+            for stock in stocks:
+                stock['is_red'] = stock.get('code', '') in red_list
+        except Exception:
+            for stock in stocks:
+                stock['is_red'] = False
         
-        # 【关键】使用缓存获取股票-债券映射
-        cache = get_cache()
-        stock_codes = stock_sssj_df['code'].tolist() if stock_sssj_df is not None and not stock_sssj_df.empty else []
-        mappings = cache.get_mappings_smart(stock_codes)
-        
-        # 过滤掉没有债券映射的股票，并构建结果
-        stocks = []
-        if stock_sssj_df is not None and not stock_sssj_df.empty:
-            for _, row in stock_sssj_df.iterrows():
-                code = str(row['code'])
-                mapping = mappings.get(code)
-                # 只保留有债券映射的股票
-                if mapping and mapping.get('bond_code') and mapping.get('bond_code') != '-':
-                    stock = {
-                        'code': code,
-                        'name': mapping.get('stock_name', '-'),
-                        'price': float(row['price']) if pd.notna(row.get('price')) else None,
-                        'change_pct': float(row['change_pct']) if pd.notna(row.get('change_pct')) else None,
-                        'main_net_amount': float(row['main_net_amount']) if pd.notna(row.get('main_net_amount')) else 
-                                          float(row['cumulative_main_net']) if pd.notna(row.get('cumulative_main_net')) else 0,
-                        'bond_code': mapping.get('bond_code', '-'),
-                        'bond_name': mapping.get('bond_name', '-'),
-                        'industry_name': mapping.get('industry_name', '-'),
-                        # 上攻字段初始为空
-                        'count': None,
-                        'momentum': None,
-                        'attack_amount': None,
-                        'total_score': None,
-                        'industry': None,
-                        'concept': None,
-                        'has_attack': False
-                    }
-                    stocks.append(stock)
-        
-        # ========== 2. 从上攻表获取上攻数据并合并 ==========
-        if stocks:
-            engine = _get_shared_engine()
-            stock_attack_query = f"""
-                SELECT 
-                    code,
-                    count,
-                    momentum,
-                    amount as attack_amount,
-                    total_score,
-                    industry,
-                    concept
-                FROM {stock_attack_table}
-                WHERE time = '{time_str}'
-            """
-            with engine.connect() as conn:
-                try:
-                    stock_attack_df = pd.read_sql(text(stock_attack_query), conn)
-                    if not stock_attack_df.empty:
-                        # 创建code到上攻数据的映射
-                        attack_map = {}
-                        for _, row in stock_attack_df.iterrows():
-                            attack_map[str(row['code'])] = {
-                                'count': int(row['count']) if pd.notna(row.get('count')) else None,
-                                'momentum': float(row['momentum']) if pd.notna(row.get('momentum')) else None,
-                                'attack_amount': float(row['attack_amount']) if pd.notna(row.get('attack_amount')) else None,
-                                'total_score': float(row['total_score']) if pd.notna(row.get('total_score')) else None,
-                                'industry': str(row['industry']) if pd.notna(row.get('industry')) else None,
-                                'concept': str(row['concept']) if pd.notna(row.get('concept')) else None
-                            }
-                        # 合并到stocks
-                        for stock in stocks:
-                            code = stock['code']
-                            if code in attack_map:
-                                attack_data = attack_map[code]
-                                stock.update(attack_data)
-                                stock['has_attack'] = True
-                except Exception as e:
-                    print(f"[AllBond] 股票上攻表查询失败: {e}")
-        
-        # 按change_pct排序并限制条数
-        stocks.sort(key=lambda x: x['change_pct'] if x['change_pct'] is not None else -999, reverse=True)
+        # ========== 7. 限制条数 ==========
         if limit > 0:
             stocks = stocks[:limit]
         
-        # ========== 3. 债券数据 ==========
-        bonds = []
-        bond_sssj_df = None
+        # ========== 8. 债券数据（同样逻辑）==========
+        bonds = _get_ranking_fast('bond', date, time_str, limit=0, use_cache=not use_mysql)
+        # 为债券添加sssj数据（涨跌幅等）
+        bonds = _enrich_bond_sssj_data(bonds, date, time_str)
         
-        # 尝试从Redis获取
-        redis_key = f"{bond_sssj_table}:{time_str}"
-        try:
-            bond_sssj_df = redis_util.load_dataframe_by_key(redis_key, use_compression=False)
-        except Exception as e:
-            print(f"[AllBond] Redis获取债券sssj失败: {e}")
-        
-        # 如果Redis没有，从MySQL获取
-        if bond_sssj_df is None or bond_sssj_df.empty:
-            engine = _get_shared_engine()
-            bond_sssj_query = f"""
-                SELECT 
-                    bond_code as code,
-                    bond_name as name,
-                    price,
-                    change_pct,
-                    cumulative_main_net,
-                    main_net_amount,
-                    stock_code,
-                    stock_name
-                FROM {bond_sssj_table}
-                WHERE time = '{time_str}'
-            """
-            with engine.connect() as conn:
-                bond_sssj_df = pd.read_sql(text(bond_sssj_query), conn)
-        
-        # 构建债券结果
-        if bond_sssj_df is not None and not bond_sssj_df.empty:
-            for _, row in bond_sssj_df.iterrows():
-                bond = {
-                    'code': str(row['code']),
-                    'name': str(row['name']) if pd.notna(row.get('name')) else '-',
-                    'price': float(row['price']) if pd.notna(row.get('price')) else None,
-                    'change_pct': float(row['change_pct']) if pd.notna(row.get('change_pct')) else None,
-                    'main_net_amount': float(row['main_net_amount']) if pd.notna(row.get('main_net_amount')) else 
-                                      float(row['cumulative_main_net']) if pd.notna(row.get('cumulative_main_net')) else 0,
-                    'stock_code': str(row['stock_code']) if pd.notna(row.get('stock_code')) else None,
-                    'stock_name': str(row['stock_name']) if pd.notna(row.get('stock_name')) else None,
-                    # 上攻字段初始为空
-                    'count': None,
-                    'momentum': None,
-                    'attack_amount': None,
-                    'total_score': None,
-                    'has_attack': False
-                }
-                bonds.append(bond)
-        
-        # 从上攻表获取债券上攻数据并合并
-        if bonds:
-            engine = _get_shared_engine()
-            bond_attack_query = f"""
-                SELECT 
-                    code,
-                    count,
-                    momentum,
-                    amount as attack_amount,
-                    total_score
-                FROM {bond_attack_table}
-                WHERE time = '{time_str}'
-            """
-            with engine.connect() as conn:
-                try:
-                    bond_attack_df = pd.read_sql(text(bond_attack_query), conn)
-                    if not bond_attack_df.empty:
-                        # 创建code到上攻数据的映射
-                        attack_map = {}
-                        for _, row in bond_attack_df.iterrows():
-                            attack_map[str(row['code'])] = {
-                                'count': int(row['count']) if pd.notna(row.get('count')) else None,
-                                'momentum': float(row['momentum']) if pd.notna(row.get('momentum')) else None,
-                                'attack_amount': float(row['attack_amount']) if pd.notna(row.get('attack_amount')) else None,
-                                'total_score': float(row['total_score']) if pd.notna(row.get('total_score')) else None
-                            }
-                        # 合并到bonds
-                        for bond in bonds:
-                            code = bond['code']
-                            if code in attack_map:
-                                attack_data = attack_map[code]
-                                bond.update(attack_data)
-                                bond['has_attack'] = True
-                except Exception as e:
-                    print(f"[AllBond] 债券上攻表查询失败: {e}")
-        
-        # 按change_pct排序并限制条数
-        bonds.sort(key=lambda x: x['change_pct'] if x['change_pct'] is not None else -999, reverse=True)
         if limit > 0:
             bonds = bonds[:limit]
         
@@ -5094,3 +4932,58 @@ def get_all_bond_ranking():
             'message': str(e),
             'data': {'stocks': [], 'bonds': []}
         }), 500
+
+
+def _enrich_bond_sssj_data(bonds, date, time_str):
+    """
+    为债券数据添加sssj表的涨跌幅和主力净流入
+    """
+    if not bonds:
+        return bonds
+    
+    try:
+        from gs2026.utils import redis_util
+        from sqlalchemy import text
+        
+        # 1. 优先从Redis获取
+        sssj_table = f"monitor_zq_sssj_{date}"
+        redis_key = f"{sssj_table}:{time_str}"
+        df = redis_util.load_dataframe_by_key(redis_key, use_compression=False)
+        
+        # 2. Redis没有则从MySQL获取
+        if df is None or df.empty:
+            engine = _get_shared_engine()
+            sql = text(f"""
+                SELECT bond_code, change_pct, price, cumulative_main_net, main_net_amount
+                FROM {sssj_table}
+                WHERE time = :time_str
+            """)
+            with engine.connect() as conn:
+                import pandas as pd
+                df = pd.read_sql(sql, conn, params={'time_str': time_str})
+        
+        # 3. 构建映射字典
+        if df is not None and not df.empty:
+            code_col = 'bond_code' if 'bond_code' in df.columns else 'code'
+            df[code_col] = df[code_col].astype(str)
+            
+            sssj_map = {}
+            for _, row in df.iterrows():
+                code = str(row[code_col])
+                sssj_map[code] = {
+                    'change_pct': float(row['change_pct']) if pd.notna(row.get('change_pct')) else None,
+                    'price': float(row['price']) if pd.notna(row.get('price')) else None,
+                    'main_net_amount': float(row['main_net_amount']) if pd.notna(row.get('main_net_amount')) else 
+                                       float(row['cumulative_main_net']) if pd.notna(row.get('cumulative_main_net')) else 0
+                }
+            
+            # 4. 合并到债券数据
+            for bond in bonds:
+                code = bond.get('code', '')
+                if code in sssj_map:
+                    bond.update(sssj_map[code])
+    
+    except Exception as e:
+        print(f"[_enrich_bond_sssj_data] 失败: {e}")
+    
+    return bonds
