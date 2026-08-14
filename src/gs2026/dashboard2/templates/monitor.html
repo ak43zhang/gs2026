@@ -3232,7 +3232,9 @@
             const isSortable = isStockRanking || isBondRanking || isIndustryRanking;
 
             // 股票排行只显示用户指定数量
-            if (isStockRanking && data.length > _stockLimitCount) {
+            // 【全债模式例外】全债模式展示全部有债券的股票，不受条数限制
+            const _allBondOn = (typeof _allBondMode !== 'undefined') && _allBondMode.enabled;
+            if (isStockRanking && !_allBondOn && data.length > _stockLimitCount) {
                 data = data.slice(0, _stockLimitCount);
             }
 
