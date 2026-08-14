@@ -1797,6 +1797,8 @@
         }
 
         // 加载全债数据
+        // 【设计】复用现有渲染管线：把全债数据塞进 _rankRawData，
+        //         然后调用 renderRanking，确保与正常模式展示完全同构。
         async function loadAllBondData() {
             showRefreshIndicator('stock');
             showRefreshIndicator('bond');
@@ -1817,8 +1819,8 @@
                     _allBondMode.rawStockData = r.data.stocks || [];
                     _allBondMode.rawBondData = r.data.bonds || [];
                     
-                    // 应用过滤条件
-                    applyAllBondFilters();
+                    // 渲染（复用现有管线）
+                    renderAllBondMode();
                     
                     console.log(`[AllBond] 加载数据: 股票${_allBondMode.rawStockData.length}条, 债券${_allBondMode.rawBondData.length}条`);
                 } else {
@@ -1829,190 +1831,46 @@
             }
         }
 
-        // 应用过滤条件到全债数据
-        function applyAllBondFilters() {
+        // 渲染全债模式（复用现有 renderRanking，展示与正常模式同构）
+        // 全债模式特点：以sssj表为主，展示所有有债券的股票/全部债券，
+        //              叠加用户的过滤条件（行业、涨跌幅等），但不受"全/债"模式影响。
+        function renderAllBondMode() {
             if (!_allBondMode.enabled) return;
             
-            // 获取过滤后的股票数据
-            let stockData = [..._allBondMode.rawStockData];
-            
-            // 应用行业过滤
-            if (_selectedIndustry) {
-                stockData = stockData.filter(item => item.industry === _selectedIndustry);
+            // ===== 股票：写入 rawData 并走标准过滤管线 =====
+            const stockData = [..._allBondMode.rawStockData];
+            _rankRawData['stock-ranking'] = stockData;
+            // 应用标准过滤管线（行业、涨跌幅、主力净额等），复用 runPipeline
+            let filteredStock = stockData;
+            try {
+                filteredStock = runPipeline(STOCK_PIPELINE, stockData);
+            } catch (e) {
+                console.warn('[AllBond] 股票过滤管线异常，展示全量:', e);
             }
+            renderRanking('stock-ranking', filteredStock);
+            updateStockFilterBadge();
             
-            // 应用涨跌幅过滤
-            if (_stockFilterState.change_range) {
-                const { min, max } = _stockFilterState.change_range;
-                stockData = stockData.filter(item => {
-                    const val = item.change_pct;
-                    if (min !== null && val < min) return false;
-                    if (max !== null && val > max) return false;
-                    return true;
-                });
+            // ===== 债券：写入 rawData 并走标准过滤管线 =====
+            const bondData = [..._allBondMode.rawBondData];
+            _rankRawData['bond-ranking'] = bondData;
+            let filteredBond = bondData;
+            try {
+                filteredBond = runPipeline(BOND_PIPELINE, bondData);
+            } catch (e) {
+                console.warn('[AllBond] 债券过滤管线异常，展示全量:', e);
             }
+            renderRanking('bond-ranking', filteredBond);
+            updateBondFilterBadge();
             
-            // 应用主力净额过滤
-            if (_stockFilterState.main_net_range) {
-                const { min, max } = _stockFilterState.main_net_range;
-                stockData = stockData.filter(item => {
-                    const val = item.main_net_amount;
-                    if (min !== null && val < min) return false;
-                    if (max !== null && val > max) return false;
-                    return true;
-                });
-            }
-            
-            // 应用条数限制
-            if (_stockLimitCount > 0) {
-                stockData = stockData.slice(0, _stockLimitCount);
-            }
-            
-            _allBondMode.stockData = stockData;
-            
-            // 获取过滤后的债券数据（类似逻辑）
-            let bondData = [..._allBondMode.rawBondData];
-            
-            // 应用债券过滤条件...
-            if (_bondLimitCount > 0) {
-                bondData = bondData.slice(0, _bondLimitCount);
-            }
-            
-            _allBondMode.bondData = bondData;
-            
-            // 渲染
-            renderAllBondStockRanking();
-            renderAllBondBondRanking();
-        }
-
-        // 渲染全债模式股票排行
-        function renderAllBondStockRanking() {
-            const container = document.getElementById('stock-ranking');
-            const data = _allBondMode.stockData;
-            
-            if (!data || data.length === 0) {
-                container.innerHTML = '<div class="empty">暂无数据</div>';
-                return;
-            }
-            
-            // 获取列配置
-            const columns = getStockColConfig();
-            
-            // 构建表格
-            let html = '<table class="ranking-table"><thead><tr>';
-            columns.forEach(col => {
-                if (!col.hidden) {
-                    html += `<th>${col.label}</th>`;
-                }
-            });
-            html += '</tr></thead><tbody>';
-            
-            data.forEach((item, idx) => {
-                const rowClass = item.has_attack ? '' : 'no-attack'; // 无上攻数据的行样式
-                html += `<tr class="${rowClass}" data-code="${item.code}">`;
-                
-                columns.forEach(col => {
-                    if (col.hidden) return;
-                    
-                    let value = item[col.key];
-                    
-                    // 处理无上攻数据的字段
-                    if (value === null || value === undefined) {
-                        value = '-';
-                    } else if (col.key === 'change_pct') {
-                        const color = value > 0 ? 'up' : (value < 0 ? 'down' : '');
-                        value = `<span class="${color}">${value > 0 ? '+' : ''}${value.toFixed(2)}%</span>`;
-                    } else if (col.key === 'price') {
-                        value = value.toFixed(2);
-                    } else if (col.key === 'count') {
-                        // 上攻次数：有数据则显示，无则显示"-"
-                        value = item.has_attack ? value : '-';
-                    } else if (col.key === 'momentum') {
-                        value = item.has_attack && value ? value.toFixed(2) : '-';
-                    } else if (col.key === 'amount' || col.key === 'main_net_amount' || col.key === 'attack_amount') {
-                        value = value ? (value / 10000).toFixed(1) + '万' : '-';
-                    }
-                    
-                    html += `<td>${value}</td>`;
-                });
-                
-                html += '</tr>';
-            });
-            
-            html += '</tbody></table>';
-            container.innerHTML = html;
-            
-            // 添加无上攻数据的行样式
-            const style = document.createElement('style');
-            style.textContent = `
-                .ranking-table tr.no-attack { opacity: 0.7; }
-                .ranking-table tr.no-attack td { color: #999; }
-            `;
-            container.appendChild(style);
-        }
-
-        // 渲染全债模式债券排行
-        function renderAllBondBondRanking() {
-            const container = document.getElementById('bond-ranking');
-            const data = _allBondMode.bondData;
-            
-            if (!data || data.length === 0) {
-                container.innerHTML = '<div class="empty">暂无数据</div>';
-                return;
-            }
-            
-            // 获取列配置（复用现有债券列配置）
-            const columns = getBondColConfig();
-            
-            // 类似股票渲染逻辑...
-            let html = '<table class="ranking-table"><thead><tr>';
-            columns.forEach(col => {
-                if (!col.hidden) {
-                    html += `<th>${col.label}</th>`;
-                }
-            });
-            html += '</tr></thead><tbody>';
-            
-            data.forEach((item, idx) => {
-                const rowClass = item.has_attack ? '' : 'no-attack';
-                html += `<tr class="${rowClass}" data-code="${item.code}">`;
-                
-                columns.forEach(col => {
-                    if (col.hidden) return;
-                    
-                    let value = item[col.key];
-                    
-                    // 处理无上攻数据的字段
-                    if (value === null || value === undefined) {
-                        value = '-';
-                    } else if (col.key === 'change_pct') {
-                        const color = value > 0 ? 'up' : (value < 0 ? 'down' : '');
-                        value = `<span class="${color}">${value > 0 ? '+' : ''}${value.toFixed(2)}%</span>`;
-                    } else if (col.key === 'price') {
-                        value = value.toFixed(3);
-                    } else if (col.key === 'count') {
-                        value = item.has_attack ? value : '-';
-                    } else if (col.key === 'momentum') {
-                        value = item.has_attack && value ? value.toFixed(2) : '-';
-                    } else if (col.key === 'amount') {
-                        value = value ? (value / 10000).toFixed(1) + '万' : '-';
-                    }
-                    
-                    html += `<td>${value}</td>`;
-                });
-                
-                html += '</tr>';
-            });
-            
-            html += '</tbody></table>';
-            container.innerHTML = html;
+            // 更新买点标注
+            try { runBuyPoints(); } catch (e) {}
         }
 
         // 修改原有函数，支持全债模式
         const _originalRerenderStock = rerenderStockRanking;
         rerenderStockRanking = function() {
             if (_allBondMode.enabled) {
-                applyAllBondFilters();
+                renderAllBondMode();
             } else {
                 _originalRerenderStock();
             }
@@ -2021,7 +1879,7 @@
         const _originalRerenderBond = rerenderBondRanking;
         rerenderBondRanking = function() {
             if (_allBondMode.enabled) {
-                applyAllBondFilters();
+                renderAllBondMode();
             } else {
                 _originalRerenderBond();
             }
