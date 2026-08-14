@@ -78,7 +78,7 @@ class BacktestTaskManager:
 
     def query_timepoints(self, start_date: str, end_date: str) -> Dict:
         """查询日期范围内每天的时间点数量"""
-        from gs2026.dashboard.services.data_service import DataService
+        from gs2026.dashboard2.services.data_service import DataService
         ds = DataService()
 
         dates_info = {}
@@ -133,7 +133,7 @@ class BacktestTaskManager:
     def _run_backtest(self, task: BacktestTask):
         """执行回溯（在后台线程中运行）"""
         try:
-            from gs2026.dashboard.services.data_service import DataService
+            from gs2026.dashboard2.services.data_service import DataService
             from gs2026.dashboard2.routes.monitor import (
                 _get_shared_engine, _enrich_stock_data,
                 _enrich_change_pct_and_main_net, data_service

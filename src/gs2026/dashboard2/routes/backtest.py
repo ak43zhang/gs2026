@@ -6,7 +6,7 @@ from flask import Blueprint, render_template, jsonify, request
 from sqlalchemy import text
 import json
 
-from gs2026.dashboard.services.data_service import DataService
+from gs2026.dashboard2.services.data_service import DataService
 from gs2026.dashboard2.routes.monitor import _get_shared_engine
 
 backtest_bp = Blueprint('backtest', __name__)

@@ -30,7 +30,7 @@ if str(project_root) not in sys.path:
 
 
 
-from gs2026.dashboard.services.data_service import DataService
+from gs2026.dashboard2.services.data_service import DataService
 
 from gs2026.utils.stock_bond_mapping_cache import get_cache
 
