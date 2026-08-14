@@ -5,6 +5,7 @@
 """
 import logging
 import time
+from typing import Optional
 from flask import Blueprint, render_template, request, jsonify
 from datetime import datetime
 from sqlalchemy import text
