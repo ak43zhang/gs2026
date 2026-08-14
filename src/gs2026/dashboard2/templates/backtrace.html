@@ -221,6 +221,61 @@
                             <label class="filter-label">
                                 <input type="checkbox" id="bondMarketTickDiffFilter"> 启用债券大盘Tick差过滤（tick_diff&lt;0时屏蔽全部）
                             </label>
+                            
+                            <!-- 【新增】五个大盘JSON指标条件（区间模式） -->
+                            <div style="margin-top: 10px; padding-left: 10px; border-left: 2px solid #ffcc80;">
+                                <label class="filter-label" style="font-size: 12px; color: #666;">大盘指标条件（区间模式，不填表示不限）：</label>
+                                
+                                <!-- 斜率2min -->
+                                <div class="filter-group" style="margin: 8px 0;">
+                                    <label class="filter-label" style="font-size: 12px;">大盘加权斜率(2min)</label>
+                                    <div style="display:flex;gap:6px;align-items:center;">
+                                        <input type="number" id="bondMktSlope2mMin" class="form-input" placeholder="最小值" step="0.0001" style="width: 80px;">
+                                        <span>~</span>
+                                        <input type="number" id="bondMktSlope2mMax" class="form-input" placeholder="最大值" step="0.0001" style="width: 80px;">
+                                    </div>
+                                </div>
+                                
+                                <!-- 斜率5min -->
+                                <div class="filter-group" style="margin: 8px 0;">
+                                    <label class="filter-label" style="font-size: 12px;">大盘加权斜率(5min)</label>
+                                    <div style="display:flex;gap:6px;align-items:center;">
+                                        <input type="number" id="bondMktSlope5mMin" class="form-input" placeholder="最小值" step="0.0001" style="width: 80px;">
+                                        <span>~</span>
+                                        <input type="number" id="bondMktSlope5mMax" class="form-input" placeholder="最大值" step="0.0001" style="width: 80px;">
+                                    </div>
+                                </div>
+                                
+                                <!-- 斜率15min -->
+                                <div class="filter-group" style="margin: 8px 0;">
+                                    <label class="filter-label" style="font-size: 12px;">大盘加权斜率(15min)</label>
+                                    <div style="display:flex;gap:6px;align-items:center;">
+                                        <input type="number" id="bondMktSlope15mMin" class="form-input" placeholder="最小值" step="0.0001" style="width: 80px;">
+                                        <span>~</span>
+                                        <input type="number" id="bondMktSlope15mMax" class="form-input" placeholder="最大值" step="0.0001" style="width: 80px;">
+                                    </div>
+                                </div>
+                                
+                                <!-- VWAP偏离 -->
+                                <div class="filter-group" style="margin: 8px 0;">
+                                    <label class="filter-label" style="font-size: 12px;">大盘VWAP偏离</label>
+                                    <div style="display:flex;gap:6px;align-items:center;">
+                                        <input type="number" id="bondMktVwapBiasMin" class="form-input" placeholder="最小值" step="0.0001" style="width: 80px;">
+                                        <span>~</span>
+                                        <input type="number" id="bondMktVwapBiasMax" class="form-input" placeholder="最大值" step="0.0001" style="width: 80px;">
+                                    </div>
+                                </div>
+                                
+                                <!-- 价格加速度 -->
+                                <div class="filter-group" style="margin: 8px 0;">
+                                    <label class="filter-label" style="font-size: 12px;">大盘价格加速度</label>
+                                    <div style="display:flex;gap:6px;align-items:center;">
+                                        <input type="number" id="bondMktAccelerationMin" class="form-input" placeholder="最小值" step="0.0001" style="width: 80px;">
+                                        <span>~</span>
+                                        <input type="number" id="bondMktAccelerationMax" class="form-input" placeholder="最大值" step="0.0001" style="width: 80px;">
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                         <hr style="border: none; border-top: 2px solid #ddd; margin: 15px 0;">
                         

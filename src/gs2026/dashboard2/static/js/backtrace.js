@@ -128,7 +128,18 @@ function getBondConfig() {
         bond_change_range_mode: (document.getElementById('bondChangeRangeMode') || {}).value || 'ranking',
         // 【新增】停攻时长
         bond_stop_duration_lt: parseInt(document.getElementById('bondStopDurationLt')?.value) || 0,
-        bond_stop_duration_lt_mode: (document.getElementById('bondStopDurationLtMode') || {}).value || 'ranking'
+        bond_stop_duration_lt_mode: (document.getElementById('bondStopDurationLtMode') || {}).value || 'ranking',
+        // 【新增】大盘JSON指标条件（五个指标，区间模式）
+        bond_mkt_slope_2m_min: parseFloat(document.getElementById('bondMktSlope2mMin')?.value) || null,
+        bond_mkt_slope_2m_max: parseFloat(document.getElementById('bondMktSlope2mMax')?.value) || null,
+        bond_mkt_slope_5m_min: parseFloat(document.getElementById('bondMktSlope5mMin')?.value) || null,
+        bond_mkt_slope_5m_max: parseFloat(document.getElementById('bondMktSlope5mMax')?.value) || null,
+        bond_mkt_slope_15m_min: parseFloat(document.getElementById('bondMktSlope15mMin')?.value) || null,
+        bond_mkt_slope_15m_max: parseFloat(document.getElementById('bondMktSlope15mMax')?.value) || null,
+        bond_mkt_vwap_bias_min: parseFloat(document.getElementById('bondMktVwapBiasMin')?.value) || null,
+        bond_mkt_vwap_bias_max: parseFloat(document.getElementById('bondMktVwapBiasMax')?.value) || null,
+        bond_mkt_acceleration_min: parseFloat(document.getElementById('bondMktAccelerationMin')?.value) || null,
+        bond_mkt_acceleration_max: parseFloat(document.getElementById('bondMktAccelerationMax')?.value) || null,
     };
 }
 
@@ -1062,6 +1073,36 @@ async function syncMonitorConditions() {
                 if (range.mode) {
                     const modeEl = document.getElementById('bondMin1ChangeRangeMode');
                     if (modeEl) modeEl.value = range.mode;
+                }
+            }
+            
+            // 【新增】同步大盘JSON指标条件（五个指标，区间模式）
+            const marketIndicators = [
+                { key: 'mkt_slope_2m', minId: 'bondMktSlope2mMin', maxId: 'bondMktSlope2mMax' },
+                { key: 'mkt_slope_5m', minId: 'bondMktSlope5mMin', maxId: 'bondMktSlope5mMax' },
+                { key: 'mkt_slope_15m', minId: 'bondMktSlope15mMin', maxId: 'bondMktSlope15mMax' },
+                { key: 'mkt_vwap_bias', minId: 'bondMktVwapBiasMin', maxId: 'bondMktVwapBiasMax' },
+                { key: 'mkt_acceleration', minId: 'bondMktAccelerationMin', maxId: 'bondMktAccelerationMax' },
+            ];
+            
+            for (const indicator of marketIndicators) {
+                const minVal = filters.bond[`${indicator.key}_min`];
+                const maxVal = filters.bond[`${indicator.key}_max`];
+                
+                if (minVal !== undefined && minVal !== null) {
+                    const minEl = document.getElementById(indicator.minId);
+                    if (minEl) {
+                        minEl.value = minVal;
+                        console.log(`[syncMonitorConditions] 债券 ${indicator.key}_min -> ${indicator.minId}: ${minVal}`);
+                    }
+                }
+                
+                if (maxVal !== undefined && maxVal !== null) {
+                    const maxEl = document.getElementById(indicator.maxId);
+                    if (maxEl) {
+                        maxEl.value = maxVal;
+                        console.log(`[syncMonitorConditions] 债券 ${indicator.key}_max -> ${indicator.maxId}: ${maxVal}`);
+                    }
                 }
             }
         }
