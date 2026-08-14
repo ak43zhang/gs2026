@@ -5169,6 +5169,7 @@
                 renderBondSellLogPanel();
                 panel.style.display = 'block';
                 overlay.style.display = 'block';
+                startSellLogAutoRefresh(); // 【新增】启动定时刷新
             }
         }
         function closeBondSellLogPanel() {
@@ -5176,7 +5177,209 @@
             const overlay = document.getElementById('bond-sell-log-overlay');
             if (panel) panel.style.display = 'none';
             if (overlay) overlay.style.display = 'none';
+            stopSellLogAutoRefresh(); // 【新增】停止定时刷新
         }
+
+        // ==================== 实时盈亏计算功能（新增）====================
+
+        /**
+         * 【核心】计算单笔交易的盈亏
+         * @param {Object} entry - 交易记录 {code, name, events, closed}
+         * @param {Object} currentData - 当前行情数据 {price, change_pct}
+         * @returns {Object} 盈亏信息 {realized, unrealized, status, holdMinutes, isProfit, color}
+         */
+        function calculatePnL(entry, currentData) {
+            const buyEvent = entry.events.find(e => e.type === 'buy');
+            const sellEvent = entry.events.find(e => e.type === 'sell');
+            const closeEvent = entry.events.find(e => e.type === 'close');
+            const exitEvent = sellEvent || closeEvent;
+
+            // 场景1: 已闭环（有买入+卖出/离场）
+            if (buyEvent && exitEvent) {
+                const pnl = exitEvent.change_pct - buyEvent.change_pct;
+                const holdMin = calculateHoldMinutes(buyEvent.time, exitEvent.time);
+                return {
+                    realized: pnl,
+                    unrealized: null,
+                    status: 'closed',
+                    holdMinutes: holdMin,
+                    isProfit: pnl > 0,
+                    color: pnl > 0 ? 'green' : (pnl < 0 ? 'red' : 'gray')
+                };
+            }
+
+            // 场景2: 持仓中（有买入，无卖出，有实时数据）
+            if (buyEvent && !exitEvent && currentData) {
+                const pnl = currentData.change_pct - buyEvent.change_pct;
+                const holdMin = calculateHoldMinutes(buyEvent.time, getCurrentTimeStr());
+                return {
+                    realized: null,
+                    unrealized: pnl,
+                    status: 'holding',
+                    holdMinutes: holdMin,
+                    isProfit: pnl > 0,
+                    color: pnl > 0 ? 'green' : (pnl < 0 ? 'red' : 'gray')
+                };
+            }
+
+            // 场景3: 持仓中但无实时数据
+            if (buyEvent && !exitEvent) {
+                return {
+                    realized: null,
+                    unrealized: null,
+                    status: 'holding',
+                    holdMinutes: calculateHoldMinutes(buyEvent.time, getCurrentTimeStr()),
+                    isProfit: false,
+                    color: 'gray'
+                };
+            }
+
+            // 场景4: 已离场（无买入，直接离场）
+            return {
+                realized: 0,
+                unrealized: null,
+                status: 'exited',
+                holdMinutes: 0,
+                isProfit: false,
+                color: 'gray'
+            };
+        }
+
+        /**
+         * 计算当日盈亏统计
+         * @param {Array} logs - 所有交易记录
+         * @param {string} date - 日期
+         * @returns {Object} 当日盈亏统计
+         */
+        function calculateDailyPnL(logs, date) {
+            const dayEntries = logs.filter(l => l.date === date);
+            let totalRealized = 0;
+            let totalUnrealized = 0;
+            let profitCount = 0;
+            let lossCount = 0;
+            let holdingCount = 0;
+
+            dayEntries.forEach(entry => {
+                const currentData = getCurrentBondData(entry.code);
+                const pnl = calculatePnL(entry, currentData);
+
+                if (pnl.status === 'closed') {
+                    totalRealized += pnl.realized;
+                    if (pnl.isProfit) profitCount++;
+                    else if (pnl.realized < 0) lossCount++;
+                } else if (pnl.status === 'holding') {
+                    holdingCount++;
+                    if (pnl.unrealized !== null) {
+                        totalUnrealized += pnl.unrealized;
+                    }
+                }
+            });
+
+            const totalCombined = totalRealized + totalUnrealized;
+            const closedCount = profitCount + lossCount;
+
+            return {
+                totalRealized: totalRealized,
+                totalUnrealized: totalUnrealized,
+                totalCombined: totalCombined,
+                profitCount: profitCount,
+                lossCount: lossCount,
+                holdingCount: holdingCount,
+                closedCount: closedCount,
+                tradeCount: dayEntries.length,
+                isProfit: totalCombined > 0
+            };
+        }
+
+        /**
+         * 获取当前债券行情数据
+         * @param {string} code - 债券代码
+         * @returns {Object|null} 行情数据 {price, change_pct}
+         */
+        function getCurrentBondData(code) {
+            const rawData = window._bondRankRawData || _rankRawData['bond-ranking'];
+            if (!rawData || !code) return null;
+
+            const item = rawData.find(d => (d.bond_code || d.code) === code);
+            if (!item) return null;
+
+            return {
+                code: item.bond_code || item.code,
+                price: parseFloat(item.price) || 0,
+                change_pct: parseFloat(item.change_pct) || 0
+            };
+        }
+
+        /**
+         * 计算持有时间（分钟）
+         * 处理跨午休时间（11:30-13:00）
+         */
+        function calculateHoldMinutes(startTime, endTime) {
+            if (!startTime || !endTime) return 0;
+
+            const start = parseTimeToMinutes(startTime);
+            const end = parseTimeToMinutes(endTime);
+
+            if (start >= end) return 0;
+
+            // 午休时间
+            const LUNCH_START = 11 * 60 + 30; // 11:30 = 690分钟
+            const LUNCH_END = 13 * 60;        // 13:00 = 780分钟
+
+            let minutes = end - start;
+
+            // 如果跨越午休，扣除午休时间
+            if (start < LUNCH_START && end > LUNCH_END) {
+                minutes -= (LUNCH_END - LUNCH_START); // 扣除90分钟
+            } else if (start < LUNCH_START && end > LUNCH_START && end <= LUNCH_END) {
+                minutes = LUNCH_START - start; // 只算到午休前
+            } else if (start >= LUNCH_START && start < LUNCH_END && end > LUNCH_END) {
+                minutes = end - LUNCH_END; // 从午休后开始算
+            }
+
+            return Math.max(0, Math.round(minutes));
+        }
+
+        /**
+         * 将时间字符串转换为当日分钟数
+         */
+        function parseTimeToMinutes(timeStr) {
+            if (!timeStr) return 0;
+            const parts = timeStr.split(':');
+            if (parts.length < 2) return 0;
+            return parseInt(parts[0]) * 60 + parseInt(parts[1]);
+        }
+
+        /**
+         * 获取当前时间字符串 HH:MM:SS
+         */
+        function getCurrentTimeStr() {
+            const now = new Date();
+            return now.toTimeString().slice(0, 8);
+        }
+
+        // 【新增】定时刷新操作记录面板
+        let _sellLogRefreshInterval = null;
+
+        function startSellLogAutoRefresh() {
+            if (_sellLogRefreshInterval) return;
+            _sellLogRefreshInterval = setInterval(() => {
+                const panel = document.getElementById('bond-sell-log-panel');
+                if (panel && panel.style.display !== 'none') {
+                    renderBondSellLogPanel();
+                }
+            }, 5000); // 5秒刷新一次
+        }
+
+        function stopSellLogAutoRefresh() {
+            if (_sellLogRefreshInterval) {
+                clearInterval(_sellLogRefreshInterval);
+                _sellLogRefreshInterval = null;
+            }
+        }
+
+        // ==================== 渲染函数（修改版）====================
+
         function renderBondSellLogPanel() {
             const panel = document.getElementById('bond-sell-log-panel');
             if (!panel) return;
@@ -5194,11 +5397,49 @@
                     byDate[d].push(entry);
                 });
                 Object.keys(byDate).sort().reverse().forEach(date => {
+                    // 【新增】计算当日盈亏统计
+                    const dailyPnL = calculateDailyPnL(log.logs, date);
+                    const dailyColor = dailyPnL.isProfit ? '#4caf50' : '#f44336';
+                    const dailyIcon = dailyPnL.isProfit ? '🟢' : '🔴';
+                    const dailySign = dailyPnL.totalCombined >= 0 ? '+' : '';
+
                     html += '<div style="margin-bottom:12px;border-bottom:1px solid #eee;padding-bottom:8px;">';
-                    html += '<div style="font-weight:bold;color:#333;margin-bottom:6px;">' + date + '</div>';
+
+                    // 【修改】日期行增加当日盈亏
+                    html += '<div style="font-weight:bold;color:#333;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">';
+                    html += '<span>📅 ' + date + '</span>';
+                    html += '<span style="color:' + dailyColor + ';font-size:13px;">';
+                    html += dailyIcon + ' 当日盈亏: ' + dailySign + dailyPnL.totalCombined.toFixed(2) + '%';
+                    html += ' (' + dailyPnL.profitCount + '盈/' + dailyPnL.lossCount + '亏/' + dailyPnL.tradeCount + '笔)';
+                    html += '</span>';
+                    html += '</div>';
+
                     byDate[date].forEach(entry => {
+                        // 【新增】实时计算盈亏
+                        const currentData = getCurrentBondData(entry.code);
+                        const pnl = calculatePnL(entry, currentData);
+
                         html += '<div style="margin-bottom:8px;padding:6px;background:#f9f9f9;border-radius:4px;">';
-                        html += '<div style="font-weight:bold;">' + (entry.name || entry.code) + ' <span style="color:#666;font-size:12px;">' + entry.code + '</span></div>';
+
+                        // 【修改】标题行增加盈亏标签
+                        html += '<div style="font-weight:bold;display:flex;justify-content:space-between;align-items:center;">';
+                        html += '<span>' + (entry.name || entry.code) + ' <span style="color:#666;font-size:12px;">' + entry.code + '</span></span>';
+
+                        // 【新增】显示盈亏标签
+                        if (pnl.status === 'closed') {
+                            const pnlColor = pnl.isProfit ? '#4caf50' : '#f44336';
+                            const pnlIcon = pnl.isProfit ? '🟢' : '🔴';
+                            const pnlSign = pnl.realized >= 0 ? '+' : '';
+                            html += '<span style="color:' + pnlColor + ';font-size:12px;">' + pnlIcon + ' ' + pnlSign + pnl.realized.toFixed(2) + '%</span>';
+                        } else if (pnl.status === 'holding') {
+                            const pnlColor = pnl.isProfit ? '#4caf50' : '#f44336';
+                            const pnlIcon = pnl.isProfit ? '🟢' : '🔴';
+                            const pnlSign = pnl.unrealized >= 0 ? '+' : '';
+                            html += '<span style="color:' + pnlColor + ';font-size:12px;font-style:italic;">' + pnlIcon + ' 浮动' + pnlSign + (pnl.unrealized !== null ? pnl.unrealized.toFixed(2) : '—') + '%</span>';
+                        }
+
+                        html += '</div>';
+
                         if (entry.events && entry.events.length > 0) {
                             html += '<div style="margin-top:4px;font-size:12px;">';
                             entry.events.forEach(ev => {
@@ -5210,17 +5451,28 @@
                                 if (ev.reason) html += ' <span style="color:#999;">(' + ev.reason + ')</span>';
                                 html += '</div>';
                             });
-                            // 计算本轮持有统计
-                            const buyEv = entry.events.find(e => e.type === 'buy');
-                            const closeEv = entry.events.find(e => e.type === 'close');
-                            if (buyEv && closeEv) {
-                                const holdPct = closeEv.change_pct - buyEv.change_pct;
-                                const holdMin = ((new Date('2000-01-01T' + closeEv.time) - new Date('2000-01-01T' + buyEv.time)) / 60000);
+
+                            // 【修改】盈亏详情
+                            if (pnl.status === 'closed') {
+                                const pnlColor = pnl.isProfit ? '#4caf50' : '#f44336';
+                                const pnlSign = pnl.realized >= 0 ? '+' : '';
                                 html += '<div style="margin-top:4px;padding-top:4px;border-top:1px dashed #ddd;color:#666;">';
-                                html += '持有' + (holdMin > 0 ? holdMin.toFixed(0) + '分钟' : '—') + '，';
-                                html += '盈亏' + (holdPct >= 0 ? '+' : '') + holdPct.toFixed(2) + '%';
+                                html += '持有' + (pnl.holdMinutes > 0 ? pnl.holdMinutes + '分钟' : '—') + '，';
+                                html += '盈亏<strong style="color:' + pnlColor + ';">' + pnlSign + pnl.realized.toFixed(2) + '%</strong>';
+                                html += '</div>';
+                            } else if (pnl.status === 'holding') {
+                                const pnlColor = pnl.isProfit ? '#4caf50' : '#f44336';
+                                const pnlSign = pnl.unrealized >= 0 ? '+' : '';
+                                html += '<div style="margin-top:4px;padding-top:4px;border-top:1px dashed #ddd;color:#666;">';
+                                html += '持仓' + (pnl.holdMinutes > 0 ? pnl.holdMinutes + '分钟' : '—') + '，';
+                                if (pnl.unrealized !== null) {
+                                    html += '浮动盈亏<strong style="color:' + pnlColor + ';">' + pnlSign + pnl.unrealized.toFixed(2) + '%</strong>';
+                                } else {
+                                    html += '浮动盈亏<strong style="color:#999;">—</strong>';
+                                }
                                 html += '</div>';
                             }
+
                             html += '</div>';
                         }
                         html += '</div>';
