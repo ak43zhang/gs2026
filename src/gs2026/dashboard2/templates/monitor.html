@@ -2739,7 +2739,22 @@
             const st = _rankSort[rankId];
             if (!st || !st.field) return data;
 
-            let sorted = [...data];
+            // 【买卖点】分离锚定行和普通行，锚定行不参与排序
+            const anchors = loadBuyAnchors();
+            const anchorItems = [];
+            const normalItems = [];
+            
+            data.forEach(item => {
+                const code = item.code || item.bond_code;
+                if (rankId === 'bond-ranking' && anchors.bond[code]) {
+                    anchorItems.push(item);  // 锚定行不参与排序
+                } else {
+                    normalItems.push(item);  // 普通行参与排序
+                }
+            });
+            
+            // 只对普通行排序
+            let sorted = [...normalItems];
             const dir = st.dir === 'desc' ? -1 : 1;
 
             if (st.field === 'change_pct') {
@@ -2938,7 +2953,20 @@
                 });
             }
 
-            return sorted;
+            // 【买卖点】锚定行内部排序（红>绿>按锚定时间倒序）
+            if (rankId === 'bond-ranking' && anchorItems.length > 0) {
+                anchorItems.sort((a, b) => {
+                    const sa = anchors.bond[a.code || a.bond_code].state;
+                    const sb = anchors.bond[b.code || b.bond_code].state;
+                    if (sa !== sb) return sa === 'red' ? -1 : 1;
+                    const ta = anchors.bond[a.code || a.bond_code].anchorTime || '';
+                    const tb = anchors.bond[b.code || b.bond_code].anchorTime || '';
+                    return tb.localeCompare(ta);  // 时间倒序
+                });
+            }
+            
+            // 合并：锚定行置顶 + 排序后的普通行
+            return [...anchorItems, ...sorted];
         }
 
         function getRankSortArrow(rankId, field) {
