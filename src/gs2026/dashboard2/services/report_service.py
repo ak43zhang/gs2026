@@ -174,19 +174,22 @@ class ReportService:
         Get absolute path to report file
         
         Args:
-            report_type: Report type code
+            report_type: Report type code (may contain sub-path like "type/subdir")
             filename: PDF filename
             
         Returns:
             Path object or None if not found
         """
         import urllib.parse
-        # URL decode filename (handle %20 and other encoded chars)
+        # URL decode both report_type and filename (handle %20, %2F and other encoded chars)
+        decoded_report_type = urllib.parse.unquote(report_type)
         decoded_filename = urllib.parse.unquote(filename)
         logger = logging.getLogger(__name__)
-        logger.info(f"get_report_file_path: report_type={report_type}, filename={filename}, decoded={decoded_filename}")
+        logger.info(f"get_report_file_path: report_type={report_type}({decoded_report_type}), filename={filename}({decoded_filename})")
         
-        file_path = self.root / report_type / decoded_filename
+        # Handle sub-path in report_type (e.g., "01-需求与设计/功能需求设计")
+        # Use Path.joinpath to properly handle path separators
+        file_path = self.root / decoded_report_type.replace('/', os.sep).replace('\\', os.sep) / decoded_filename
         
         logger.info(f"Checking path: {file_path}, exists={file_path.exists()}, is_file={file_path.is_file() if file_path.exists() else False}")
         
