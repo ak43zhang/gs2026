@@ -5072,53 +5072,6 @@ def get_all_bond_ranking():
         bonds.sort(key=lambda x: x['change_pct'] if x['change_pct'] is not None else -999, reverse=True)
         if limit > 0:
             bonds = bonds[:limit]
-                bond_attack_df = pd.read_sql(text(bond_attack_query), conn)
-            except Exception as e:
-                print(f"[AllBond] 债券上攻表查询失败: {e}")
-                bond_attack_df = pd.DataFrame()
-            
-            # 合并数据
-            if not bond_attack_df.empty and not bond_sssj_df.empty:
-                bond_attack_df = bond_attack_df.rename(columns={
-                    'price': 'attack_price',
-                    'change_pct': 'attack_change_pct',
-                    'main_net_amount': 'attack_main_net'
-                })
-                bond_df = bond_sssj_df.merge(
-                    bond_attack_df,
-                    on='code',
-                    how='left'
-                )
-            else:
-                bond_df = bond_sssj_df.copy()
-                for col in ['count', 'momentum', 'attack_amount', 'total_score']:
-                    bond_df[col] = None
-            
-            # 转换为目标格式
-            bonds = []
-            for _, row in bond_df.iterrows():
-                bond = {
-                    # sssj表基础字段
-                    'code': str(row['code']),
-                    'name': str(row['name']),
-                    'price': float(row['price']) if pd.notna(row['price']) else None,
-                    'change_pct': float(row['change_pct']) if pd.notna(row['change_pct']) else None,
-                    'volume': float(row['volume']) if pd.notna(row['volume']) else None,
-                    'amount': float(row['amount']) if pd.notna(row['amount']) else None,
-                    'main_net_amount': float(row['main_net_amount']) if pd.notna(row['main_net_amount']) else None,
-                    'stock_code': str(row['stock_code']) if pd.notna(row['stock_code']) else None,
-                    'stock_name': str(row['stock_name']) if pd.notna(row['stock_name']) else None,
-                    
-                    # 上攻字段
-                    'count': int(row['count']) if pd.notna(row.get('count')) else None,
-                    'momentum': float(row['momentum']) if pd.notna(row.get('momentum')) else None,
-                    'attack_amount': float(row['attack_amount']) if pd.notna(row.get('attack_amount')) else None,
-                    'total_score': float(row['total_score']) if pd.notna(row.get('total_score')) else None,
-                    
-                    # 标记是否有上攻数据
-                    'has_attack': pd.notna(row.get('count'))
-                }
-                bonds.append(bond)
         
         return jsonify({
             'success': True,
