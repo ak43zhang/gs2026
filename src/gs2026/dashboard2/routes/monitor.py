@@ -4874,6 +4874,7 @@ def get_all_bond_ranking():
         bond_attack_table = f"monitor_zq_sg_{date}"
         
         # ========== 1. 从sssj表获取所有有债券的股票 ==========
+        # 使用stock_bond_mapping表获取映射关系
         stock_sssj_query = f"""
             SELECT 
                 s.stock_code as code,
@@ -4882,14 +4883,13 @@ def get_all_bond_ranking():
                 s.change_pct,
                 s.volume,
                 s.amount,
-                s.bond_code,
-                s.bond_name,
+                m.bond_code,
+                m.bond_name,
                 s.time,
                 s.main_net as main_net_amount
             FROM {stock_sssj_table} s
-            WHERE s.bond_code IS NOT NULL 
-              AND s.bond_code != ''
-              AND s.time = '{time_str}'
+            INNER JOIN stock_bond_mapping m ON s.stock_code = m.stock_code
+            WHERE s.time = '{time_str}'
             ORDER BY s.change_pct DESC
             {f'LIMIT {limit}' if limit > 0 else ''}
         """
