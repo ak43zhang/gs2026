@@ -246,7 +246,7 @@ def build_stop_duration_timeline(rows, timestamps):
     与监控端 _trading_seconds_between 语义一致，只是预构建时间线供回溯使用。
     
     Args:
-        rows: [(code, time, ...), ...] 来自 top30 表，按 time 升序
+        rows: [(code, name, time, window_count), ...] 来自 top30 表，按 time 升序
         timestamps: 时间轴列表（升序）
     
     Returns:
@@ -260,9 +260,10 @@ def build_stop_duration_timeline(rows, timestamps):
     
     for t in timestamps:
         # 吸收所有 time <= t 的记录，更新每个 code 的最后进榜时间
-        while idx < n and rows[idx][1] <= t:
+        # 【Bug修复】rows[idx][2] 是 time 字段，不是 rows[idx][1]（name）
+        while idx < n and rows[idx][2] <= t:
             code = rows[idx][0]
-            last_attack[code] = rows[idx][1]  # 升序，直接覆盖=最新
+            last_attack[code] = rows[idx][2]  # 【Bug修复】保存 time，不是 name
             idx += 1
         sd_timeline[t] = dict(last_attack)  # 快照复制
     return sd_timeline
