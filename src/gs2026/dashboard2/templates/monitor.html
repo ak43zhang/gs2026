@@ -3996,13 +3996,21 @@
             }
             const { stockResult, bondResult } = applyIntersection(stockFiltered, bondFiltered);
             renderRanking('stock-ranking', stockResult);
-            // 【买卖点】交集模式债券也要处理锚定行置顶
+            // 【买卖点】交集模式债券也要处理锚定行置顶（从全量数据分离）
             const anchors = loadBuyAnchors();
-            const anchorItems = [], normalItems = [];
-            bondResult.forEach(item => {
+            const anchorCodes = Object.keys(anchors.bond || {});
+            const anchorItems = [];
+            // 从全量数据中找锚定行（确保不被过滤条件过滤掉）
+            anchorCodes.forEach(code => {
+                const item = bondRaw.find(x => (x.code || x.bond_code) === code);
+                if (item) {
+                    anchorItems.push(item);  // 用全量实时数据
+                }
+            });
+            // 普通行 = 交集结果中排除锚定行
+            const normalItems = bondResult.filter(item => {
                 const code = item.code || item.bond_code;
-                if (anchors.bond[code]) anchorItems.push(item);
-                else normalItems.push(item);
+                return !anchors.bond[code];  // 只保留非锚定行
             });
             // 【买卖点】仅实时模式执行卖点判断和状态变更
             if (_isLive) {
@@ -4929,19 +4937,21 @@
             }
             if (_intersectionMode) { refreshBothWithIntersection(); return; }
             const filtered = runPipeline(BOND_PIPELINE, rawData);
-            // 【买卖点】处理锚定行：分离 + 算卖点 + 置顶免过滤
+            // 【买卖点】处理锚定行：从全量数据分离 + 算卖点 + 置顶免过滤
             const anchors = loadBuyAnchors();
             const anchorCodes = Object.keys(anchors.bond || {});
             const anchorItems = [];
-            const normalItems = [];
-            filtered.forEach(item => {
-                const code = item.code || item.bond_code;
-                if (anchors.bond[code]) {
-                    // 锚定行：用实时数据更新
-                    anchorItems.push(item);
-                } else {
-                    normalItems.push(item);
+            // 从全量数据中找锚定行（确保不被过滤条件过滤掉）
+            anchorCodes.forEach(code => {
+                const item = rawData.find(x => (x.code || x.bond_code) === code);
+                if (item) {
+                    anchorItems.push(item);  // 用全量实时数据
                 }
+            });
+            // 普通行 = 过滤后的数据（排除锚定行，避免重复）
+            const normalItems = filtered.filter(item => {
+                const code = item.code || item.bond_code;
+                return !anchors.bond[code];  // 只保留非锚定行
             });
             // 【买卖点】仅实时模式执行卖点判断和状态变更
             if (_isLive) {
