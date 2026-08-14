@@ -163,7 +163,19 @@ class StockBondMappingCache:
                 self.update_memory(mappings)
                 logger.info(f"Layer 2 Redis 缓存命中: {len(mappings)} 条")
                 return mappings
-        
+
+        # 2.5 【跨天兜底】is_cache_valid()仅在缓存日期==今天时为True。
+        #     跨天场景（如凌晨，数据仍是昨天）会导致上面跳过Redis。
+        #     此时若Redis仍有latest_date的映射数据，直接使用，避免降级到
+        #     可能不存在的DB映射表（monitor_bond_stock_mapping）。
+        latest_date = self.get_latest_date()
+        if latest_date:
+            mappings = self.get_mappings_batch(stock_codes, date=latest_date)
+            if mappings:
+                self.update_memory(mappings)
+                logger.info(f"Layer 2.5 Redis(latest_date={latest_date}) 命中: {len(mappings)} 条")
+                return mappings
+
         # 3. 【兜底】Layer 3: 数据库直查
         logger.warning(f"Layer 3 数据库直查兜底: {len(stock_codes)} 条")
         mappings = self.get_from_db(stock_codes)
