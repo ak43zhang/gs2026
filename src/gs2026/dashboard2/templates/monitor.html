@@ -9462,5 +9462,23 @@
             loadSchemesFromDB();
         });
     </script>
+    
+    <!-- 阅读进度管理器 -->
+    <script src="{{ url_for('static', filename='js/reading/reading-manager.js') }}"></script>
+    <script>
+        // 初始化阅读进度追踪
+        document.addEventListener('DOMContentLoaded', function() {
+            const docInfo = {
+                id: 'monitor_' + window.location.pathname.replace(/\//g, '_'),
+                type: 'html',
+                path: window.location.pathname,
+                title: document.title || 'GS2026 - 数据监控'
+            };
+            
+            if (typeof ReadingManager !== 'undefined') {
+                ReadingManager.getInstance().trackDocument(docInfo);
+            }
+        });
+    </script>
 </body>
 </html>
