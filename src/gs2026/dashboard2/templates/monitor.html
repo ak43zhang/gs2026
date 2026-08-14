@@ -5278,6 +5278,21 @@
             const totalCombined = totalRealized + totalUnrealized;
             const closedCount = profitCount + lossCount;
 
+            // 【新增】计算离场盈亏（买入后离场的交易）
+            let exitRealized = 0;
+            let exitProfitCount = 0;
+            let exitLossCount = 0;
+            dayEntries.forEach(entry => {
+                const buyEvent = entry.events.find(e => e.type === 'buy');
+                const closeEvent = entry.events.find(e => e.type === 'close');
+                if (buyEvent && closeEvent) {
+                    const pnl = closeEvent.change_pct - buyEvent.change_pct;
+                    exitRealized += pnl;
+                    if (pnl > 0) exitProfitCount++;
+                    else if (pnl < 0) exitLossCount++;
+                }
+            });
+
             return {
                 totalRealized: totalRealized,
                 totalUnrealized: totalUnrealized,
@@ -5287,7 +5302,12 @@
                 holdingCount: holdingCount,
                 closedCount: closedCount,
                 tradeCount: dayEntries.length,
-                isProfit: totalCombined > 0
+                isProfit: totalCombined > 0,
+                // 【新增】离场盈亏统计
+                exitRealized: exitRealized,
+                exitProfitCount: exitProfitCount,
+                exitLossCount: exitLossCount,
+                exitCount: exitProfitCount + exitLossCount
             };
         }
 
@@ -5421,14 +5441,28 @@
 
                     html += '<div style="margin-bottom:12px;border-bottom:1px solid #eee;padding-bottom:8px;">';
 
-                    // 【修改】日期行增加当日盈亏
+                    // 【修改】日期行增加当日盈亏和离场盈亏（使用与操作记录一致的字体大小）
+                    const exitColor = dailyPnL.exitRealized >= 0 ? '#4caf50' : '#f44336';
+                    const exitIcon = dailyPnL.exitRealized >= 0 ? '🟢' : '🔴';
+                    const exitSign = dailyPnL.exitRealized >= 0 ? '+' : '';
+
                     html += '<div style="font-weight:bold;color:#333;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">';
                     html += '<span>📅 ' + date + '</span>';
-                    html += '<span style="color:' + dailyColor + ';font-size:13px;">';
+                    html += '<span style="color:' + dailyColor + ';font-size:12px;">'; // 【修改】字体大小改为12px与操作记录一致
                     html += dailyIcon + ' 当日盈亏: ' + dailySign + dailyPnL.totalCombined.toFixed(2) + '%';
                     html += ' (' + dailyPnL.profitCount + '盈/' + dailyPnL.lossCount + '亏/' + dailyPnL.tradeCount + '笔)';
                     html += '</span>';
                     html += '</div>';
+
+                    // 【新增】离场盈亏行（与操作记录字体大小一致）
+                    if (dailyPnL.exitCount > 0) {
+                        html += '<div style="margin-bottom:6px;padding:4px 0;border-bottom:1px dashed #eee;">';
+                        html += '<span style="color:' + exitColor + ';font-size:12px;font-weight:bold;">'; // 【修改】字体大小12px
+                        html += exitIcon + ' 离场盈亏: ' + exitSign + dailyPnL.exitRealized.toFixed(2) + '%';
+                        html += ' (' + dailyPnL.exitProfitCount + '盈/' + dailyPnL.exitLossCount + '亏/' + dailyPnL.exitCount + '笔)';
+                        html += '</span>';
+                        html += '</div>';
+                    }
 
                     byDate[date].forEach(entry => {
                         // 【新增】实时计算盈亏
