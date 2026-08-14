@@ -11,7 +11,7 @@ from sqlalchemy import create_engine, func
 from sqlalchemy.orm import sessionmaker, scoped_session
 from sqlalchemy.pool import NullPool
 
-from gs2026.dashboard.config import Config
+from gs2026.dashboard2.config import Config
 from gs2026.dashboard2.models.slow_log import SlowRequest, SlowQuery, SlowFrontendResource, Base
 
 
