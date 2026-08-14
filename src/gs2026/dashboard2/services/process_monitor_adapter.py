@@ -7,8 +7,8 @@ ProcessManager 与 ProcessMonitor 的适配器
 3. 自动监听进程状态变化
 
 使用：
-    在 ProcessManager 中替换为：
-    from gs2026.dashboard.services.process_monitor_adapter import ProcessManagerWithMonitor
+    在 ProcessManager 中继承：
+    from gs2026.dashboard2.services.process_monitor_adapter import ProcessManagerWithMonitor
     
     class ProcessManager(ProcessManagerWithMonitor):
         # 原有代码无需修改
