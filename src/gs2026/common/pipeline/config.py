@@ -62,7 +62,6 @@ class FilterConfig:
     bond_industry: Optional[str] = None        # 行业联动
     bond_green_list: bool = False              # 隐藏绿名单
     bond_topn_sectors: int = 0                 # 仅行业次数前N
-    bond_topn_sectors: int = 0                 # 【新增】仅行业次数前N
     bond_topn_sectors_pct: int = 0             # 仅行业涨幅前N
     bond_topn_amount: int = 0                  # 仅前N金额
     bond_topn_window: int = 0                  # 仅前N区间次数
