@@ -724,6 +724,13 @@ def _run_backtrace_core(date, stock_config, bond_config, start_time, end_time):
         bond_filter_config.bond_market_tick_diff_threshold
     )
     
+    # 【新增】根据大盘JSON指标预筛选时间点（五个指标）
+    yield {'type': 'preload', 'msg': '应用大盘JSON指标过滤...'}
+    filtered_timestamps = _filter_timestamps_by_json_indicators(
+        engine, actual_date, filtered_timestamps,
+        stock_filter_config, bond_filter_config
+    )
+    
     if not filtered_timestamps:
         elapsed = time.time() - _t0
         yield {'type': 'done', 'data': {
@@ -952,3 +959,241 @@ def api_save():
     except Exception as e:
         logger.error(f"保存失败: {e}")
         return jsonify({'code': 1, 'message': str(e)})
+
+
+# ==================== 大盘JSON指标过滤（新增）====================
+
+def _filter_timestamps_by_json_indicators(
+    engine, date: str, timestamps: list,
+    stock_config: FilterConfig, bond_config: FilterConfig
+) -> list:
+    """根据大盘JSON指标预筛选时间点（五个指标：斜率2m/5m/15m/VWAP/加速度）
+    
+    区间模式：
+    - min is not None: 值 >= min
+    - max is not None: 值 <= max
+    - 两者都有: min <= 值 <= max
+    - 两者都无: 不限制该指标
+    
+    所有启用的条件必须同时满足（AND关系）
+    """
+    
+    # 检查股票是否有任何JSON指标条件
+    stock_active = any([
+        stock_config.stock_mkt_slope_2m_min is not None,
+        stock_config.stock_mkt_slope_2m_max is not None,
+        stock_config.stock_mkt_slope_5m_min is not None,
+        stock_config.stock_mkt_slope_5m_max is not None,
+        stock_config.stock_mkt_slope_15m_min is not None,
+        stock_config.stock_mkt_slope_15m_max is not None,
+        stock_config.stock_mkt_vwap_bias_min is not None,
+        stock_config.stock_mkt_vwap_bias_max is not None,
+        stock_config.stock_mkt_acceleration_min is not None,
+        stock_config.stock_mkt_acceleration_max is not None,
+    ])
+    
+    # 检查债券是否有任何JSON指标条件
+    bond_active = any([
+        bond_config.bond_mkt_slope_2m_min is not None,
+        bond_config.bond_mkt_slope_2m_max is not None,
+        bond_config.bond_mkt_slope_5m_min is not None,
+        bond_config.bond_mkt_slope_5m_max is not None,
+        bond_config.bond_mkt_slope_15m_min is not None,
+        bond_config.bond_mkt_slope_15m_max is not None,
+        bond_config.bond_mkt_vwap_bias_min is not None,
+        bond_config.bond_mkt_vwap_bias_max is not None,
+        bond_config.bond_mkt_acceleration_min is not None,
+        bond_config.bond_mkt_acceleration_max is not None,
+    ])
+    
+    if not stock_active and not bond_active:
+        logger.info("[JSONIndicators] 未启用任何JSON指标过滤，返回全部时间点")
+        return timestamps
+    
+    if not timestamps:
+        return []
+    
+    # 标准化时间格式
+    normalized_timestamps = []
+    ts_map = {}
+    for ts in timestamps:
+        normalized = ts.split('.')[0] if '.' in ts else ts
+        normalized_timestamps.append(normalized)
+        ts_map[normalized] = ts
+    
+    valid_timestamps = set(normalized_timestamps)
+    
+    # 股票JSON指标过滤
+    if stock_active:
+        stock_table = f"monitor_gp_apqd_{date}"
+        stock_valid = _query_and_filter_by_json_indicators(
+            engine, stock_table, normalized_timestamps, stock_config, 'stock'
+        )
+        valid_timestamps &= stock_valid
+        logger.info(f"[JSONIndicators] 股票过滤后: {len(stock_valid)}/{len(timestamps)} 时间点满足条件")
+    
+    # 债券JSON指标过滤
+    if bond_active:
+        bond_table = f"monitor_zq_apqd_{date}"
+        bond_valid = _query_and_filter_by_json_indicators(
+            engine, bond_table, normalized_timestamps, bond_config, 'bond'
+        )
+        valid_timestamps &= bond_valid
+        logger.info(f"[JSONIndicators] 债券过滤后: {len(bond_valid)}/{len(timestamps)} 时间点满足条件")
+    
+    filtered = [ts_map.get(ts, ts) for ts in normalized_timestamps if ts in valid_timestamps]
+    logger.info(f"[JSONIndicators] 最终有效时间点: {len(filtered)}/{len(timestamps)}")
+    return filtered
+
+
+def _query_and_filter_by_json_indicators(
+    engine, table_name: str, timestamps: list, config: FilterConfig, asset_type: str
+) -> set:
+    """查询并过滤时间点（批次处理，每批200个）"""
+    import json
+    
+    batch_size = 200
+    valid_timestamps = set()
+    
+    for i in range(0, len(timestamps), batch_size):
+        batch = timestamps[i:i + batch_size]
+        
+        # 构建参数化查询
+        placeholders = ', '.join([f':t{i}' for i in range(len(batch))])
+        params = {f't{i}': t for i, t in enumerate(batch)}
+        
+        sql = text(f"""
+            SELECT time, ext_indicators
+            FROM {table_name}
+            WHERE time IN ({placeholders})
+        """)
+        
+        try:
+            with engine.connect() as conn:
+                result = conn.execute(sql, params)
+                
+                for row in result:
+                    time_str = str(row[0])
+                    ext_str = row[1] or '{}'
+                    
+                    # 解析JSON
+                    try:
+                        ext = json.loads(ext_str) if isinstance(ext_str, str) else ext_str
+                    except:
+                        ext = {}
+                    
+                    # 检查条件
+                    if asset_type == 'stock':
+                        if _check_stock_json_conditions(ext, config):
+                            valid_timestamps.add(time_str)
+                    else:
+                        if _check_bond_json_conditions(ext, config):
+                            valid_timestamps.add(time_str)
+                            
+        except Exception as e:
+            logger.error(f"[JSONIndicators] 查询失败: {e}", exc_info=True)
+            # 出错时不过滤，保留该批次所有时间点
+            valid_timestamps.update(batch)
+    
+    return valid_timestamps
+
+
+def _check_in_range(val: float, min_val: Optional[float], max_val: Optional[float]) -> bool:
+    """检查值是否在区间内"""
+    if min_val is not None and val < min_val:
+        return False
+    if max_val is not None and val > max_val:
+        return False
+    return True
+
+
+def _check_stock_json_conditions(ext: dict, config: FilterConfig) -> bool:
+    """检查股票JSON指标条件（五个指标）"""
+    
+    # 斜率2min
+    if config.stock_mkt_slope_2m_min is not None or config.stock_mkt_slope_2m_max is not None:
+        val = ext.get('mkt_weighted_slope_2m')
+        if val is None:
+            return False
+        if not _check_in_range(float(val), config.stock_mkt_slope_2m_min, config.stock_mkt_slope_2m_max):
+            return False
+    
+    # 斜率5min
+    if config.stock_mkt_slope_5m_min is not None or config.stock_mkt_slope_5m_max is not None:
+        val = ext.get('mkt_weighted_slope_5m')
+        if val is None:
+            return False
+        if not _check_in_range(float(val), config.stock_mkt_slope_5m_min, config.stock_mkt_slope_5m_max):
+            return False
+    
+    # 斜率15min
+    if config.stock_mkt_slope_15m_min is not None or config.stock_mkt_slope_15m_max is not None:
+        val = ext.get('mkt_weighted_slope_15m')
+        if val is None:
+            return False
+        if not _check_in_range(float(val), config.stock_mkt_slope_15m_min, config.stock_mkt_slope_15m_max):
+            return False
+    
+    # VWAP偏离
+    if config.stock_mkt_vwap_bias_min is not None or config.stock_mkt_vwap_bias_max is not None:
+        val = ext.get('mkt_vwap_bias')
+        if val is None:
+            return False
+        if not _check_in_range(float(val), config.stock_mkt_vwap_bias_min, config.stock_mkt_vwap_bias_max):
+            return False
+    
+    # 价格加速度
+    if config.stock_mkt_acceleration_min is not None or config.stock_mkt_acceleration_max is not None:
+        val = ext.get('mkt_price_acceleration')
+        if val is None:
+            return False
+        if not _check_in_range(float(val), config.stock_mkt_acceleration_min, config.stock_mkt_acceleration_max):
+            return False
+    
+    return True
+
+
+def _check_bond_json_conditions(ext: dict, config: FilterConfig) -> bool:
+    """检查债券JSON指标条件（五个指标）"""
+    
+    # 斜率2min
+    if config.bond_mkt_slope_2m_min is not None or config.bond_mkt_slope_2m_max is not None:
+        val = ext.get('mkt_weighted_slope_2m')
+        if val is None:
+            return False
+        if not _check_in_range(float(val), config.bond_mkt_slope_2m_min, config.bond_mkt_slope_2m_max):
+            return False
+    
+    # 斜率5min
+    if config.bond_mkt_slope_5m_min is not None or config.bond_mkt_slope_5m_max is not None:
+        val = ext.get('mkt_weighted_slope_5m')
+        if val is None:
+            return False
+        if not _check_in_range(float(val), config.bond_mkt_slope_5m_min, config.bond_mkt_slope_5m_max):
+            return False
+    
+    # 斜率15min
+    if config.bond_mkt_slope_15m_min is not None or config.bond_mkt_slope_15m_max is not None:
+        val = ext.get('mkt_weighted_slope_15m')
+        if val is None:
+            return False
+        if not _check_in_range(float(val), config.bond_mkt_slope_15m_min, config.bond_mkt_slope_15m_max):
+            return False
+    
+    # VWAP偏离
+    if config.bond_mkt_vwap_bias_min is not None or config.bond_mkt_vwap_bias_max is not None:
+        val = ext.get('mkt_vwap_bias')
+        if val is None:
+            return False
+        if not _check_in_range(float(val), config.bond_mkt_vwap_bias_min, config.bond_mkt_vwap_bias_max):
+            return False
+    
+    # 价格加速度
+    if config.bond_mkt_acceleration_min is not None or config.bond_mkt_acceleration_max is not None:
+        val = ext.get('mkt_price_acceleration')
+        if val is None:
+            return False
+        if not _check_in_range(float(val), config.bond_mkt_acceleration_min, config.bond_mkt_acceleration_max):
+            return False
+    
+    return True
