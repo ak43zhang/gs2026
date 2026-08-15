@@ -1757,14 +1757,13 @@
             
             // 时间点：优先用传入的时间（时间轴回放），否则用最新时间戳（实时）
             const timeStr = timeStrArg || (_timestamps.length ? _timestamps[_timestamps.length - 1] : '');
-            // 【全债模式】展示全部：limit=0 表示不限制条数，返回所有有债券的股票/全部债券
-            const limit = 0;
             
             try {
-                let url = `/api/monitor/all-bond-ranking?limit=${limit}`;
-                if (timeStr) url += `&time=${timeStr}`;
+                // 【修复】与v5保持一致，不使用limit参数
+                let url = `/api/monitor/all-bond-ranking`;
+                if (timeStr) url += `?time=${timeStr}`;
                 const d = getSelectedDate();
-                if (d) url += `&date=${d}`;
+                if (d) url += (timeStr ? '&' : '?') + `date=${d}`;
                 
                 const r = await (await fetch(url)).json();
                 
