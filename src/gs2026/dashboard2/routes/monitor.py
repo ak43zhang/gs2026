@@ -4943,16 +4943,18 @@ def get_all_bond_ranking():
                     stock['last_attack_time'] = atk.get('last_attack_time')
                     stock['has_attack'] = True
                 else:
-                    # 无上攻数据：count为0，停攻时长显示"-"
+                    # 无上攻数据：count为0，停攻时长视为无穷大（None）
+                    # 【业务】从未上攻过 ≠ 停攻0秒，应为None，避免"小于N秒"过滤误保留
                     stock.setdefault('name', mappings.get(code, {}).get('stock_name', '-'))
                     stock['count'] = 0
-                    stock['stop_duration_seconds'] = 0
+                    stock['stop_duration_seconds'] = None
                     stock['stop_duration_str'] = '-'
                     stock['has_attack'] = False
         except Exception as e:
             print(f"[AllBond] 补充上攻数据失败: {e}")
             for stock in stocks:
                 stock.setdefault('count', 0)
+                stock.setdefault('stop_duration_seconds', None)  # 无上攻=无穷大语义
                 stock.setdefault('stop_duration_str', '-')
                 stock.setdefault('name', '-')
         
@@ -5067,6 +5069,7 @@ def _get_all_bonds_from_sssj(date, time_str, limit=500):
                 'ext_indicators': row['ext_indicators'] if pd.notna(row.get('ext_indicators')) else None,
                 'main_net_amount': 0,  # 债券无主力净额，前端默认隐藏
                 'count': 0,
+                'stop_duration_seconds': None,  # 初始无上攻=无穷大，匹配上攻表后再更新
                 'has_attack': False
             })
     
@@ -5089,7 +5092,9 @@ def _get_all_bonds_from_sssj(date, time_str, limit=500):
                 bond['last_attack_time'] = atk.get('last_attack_time')
                 bond['has_attack'] = True
             else:
+                # 无上攻数据：停攻时长视为无穷大（None）
                 bond['count'] = 0
+                bond['stop_duration_seconds'] = None
                 bond['stop_duration_str'] = '-'
                 bond['has_attack'] = False
     except Exception as e:

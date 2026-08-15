@@ -3101,9 +3101,15 @@
                 });
             } else if (st.field === 'stop_duration_str') {
                 // 【停攻时长】按 stop_duration_seconds 数值排序（展示是字符串）
+                // 【业务】无停攻数据(null)=无穷大语义，无论升降序都排到最后
                 sorted.sort((a, b) => {
-                    const aVal = (a.stop_duration_seconds != null) ? parseFloat(a.stop_duration_seconds) : -1;
-                    const bVal = (b.stop_duration_seconds != null) ? parseFloat(b.stop_duration_seconds) : -1;
+                    const aNull = (a.stop_duration_seconds == null);
+                    const bNull = (b.stop_duration_seconds == null);
+                    if (aNull && bNull) return 0;
+                    if (aNull) return 1;   // a无停攻→排后面
+                    if (bNull) return -1;  // b无停攻→排后面
+                    const aVal = parseFloat(a.stop_duration_seconds);
+                    const bVal = parseFloat(b.stop_duration_seconds);
                     return (aVal - bVal) * dir;
                 });
             } else if (st.field === 'price') {
