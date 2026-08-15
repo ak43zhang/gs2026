@@ -2420,7 +2420,8 @@
                             console.log('[TradingCheck] 15:00后，停止自动刷新');
                             stopAutoRefresh();
                         }
-                        if (!_closedPhaseDataLoaded) {
+                        // 【v5修复】历史模式下不触发收盘数据加载
+                        if (!_closedPhaseDataLoaded && _isLive && !getSelectedDate()) {
                             console.log('[TradingCheck] 15:00后，触发收盘数据加载');
                             loadAllData();
                         }
