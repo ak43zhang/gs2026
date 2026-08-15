@@ -1677,6 +1677,20 @@
                 btn.className = 'timeline-btn live';
             }
 
+            // 【全债模式】时间轴回放：拉取指定时间点的全债数据后返回
+            // 全债模式走独立数据源(all-bond-ranking)，不走普通上攻排行API
+            if (typeof _allBondMode !== 'undefined' && _allBondMode.enabled) {
+                await Promise.all([
+                    loadMarketStats(timeStr),
+                    loadAllBondData(timeStr),
+                    loadCombineSignal(timeStr)
+                ]);
+                loadRecentBuyPoints(timeStr);
+                await loadQuantHits();
+                updateLastUpdateTime();
+                return;
+            }
+
             await Promise.all([
                 loadMarketStats(timeStr),
                 loadStockRankingAtTime(timeStr),
@@ -1799,11 +1813,13 @@
         // 加载全债数据
         // 【设计】复用现有渲染管线：把全债数据塞进 _rankRawData，
         //         然后调用 renderRanking，确保与正常模式展示完全同构。
-        async function loadAllBondData() {
+        // @param {string} timeStrArg - 可选，指定时间点（时间轴回放用）；不传则用最新时间
+        async function loadAllBondData(timeStrArg) {
             showRefreshIndicator('stock');
             showRefreshIndicator('bond');
             
-            const timeStr = _timestamps.length ? _timestamps[_timestamps.length - 1] : '';
+            // 时间点：优先用传入的时间（时间轴回放），否则用最新时间戳（实时）
+            const timeStr = timeStrArg || (_timestamps.length ? _timestamps[_timestamps.length - 1] : '');
             // 【全债模式】展示全部：limit=0 表示不限制条数，返回所有有债券的股票/全部债券
             const limit = 0;
             
@@ -1823,7 +1839,7 @@
                     // 渲染（复用现有管线）
                     renderAllBondMode();
                     
-                    console.log(`[AllBond] 加载数据: 股票${_allBondMode.rawStockData.length}条, 债券${_allBondMode.rawBondData.length}条`);
+                    console.log(`[AllBond] 加载数据(time=${timeStr||'实时'}): 股票${_allBondMode.rawStockData.length}条, 债券${_allBondMode.rawBondData.length}条`);
                 } else {
                     console.error('[AllBond] 加载数据失败:', r.message);
                 }
