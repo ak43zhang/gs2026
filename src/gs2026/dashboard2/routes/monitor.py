@@ -5039,9 +5039,11 @@ def _get_all_bonds_from_sssj(date, time_str, limit=500):
     
     if bond_df is None or bond_df.empty:
         engine = _get_shared_engine()
-        # 只查询实际存在的字段（bond_code, bond_name, price, change_pct, main_net_amount）
+        # 债券sssj表实际字段：无 main_net_amount（主力净额对债券不适用，前端默认隐藏）
+        # 查询表中实际存在的字段：amount(成交额)、min1_*、ext_indicators(JSON派生指标)
         sql = text(f"""
-            SELECT bond_code, bond_name, price, change_pct, main_net_amount
+            SELECT bond_code, bond_name, price, change_pct, amount,
+                   min1_change_pct, min1_amount, ext_indicators
             FROM {bond_sssj_table}
             WHERE time = :time_str
         """)
@@ -5059,7 +5061,11 @@ def _get_all_bonds_from_sssj(date, time_str, limit=500):
                 'name': str(row[name_col]) if pd.notna(row.get(name_col)) else '-',
                 'price': float(row['price']) if pd.notna(row.get('price')) else None,
                 'change_pct': float(row['change_pct']) if pd.notna(row.get('change_pct')) else None,
-                'main_net_amount': float(row['main_net_amount']) if pd.notna(row.get('main_net_amount')) else 0,
+                'amount': float(row['amount']) if pd.notna(row.get('amount')) else 0,
+                'min1_change_pct': float(row['min1_change_pct']) if pd.notna(row.get('min1_change_pct')) else None,
+                'min1_amount': float(row['min1_amount']) if pd.notna(row.get('min1_amount')) else None,
+                'ext_indicators': row['ext_indicators'] if pd.notna(row.get('ext_indicators')) else None,
+                'main_net_amount': 0,  # 债券无主力净额，前端默认隐藏
                 'count': 0,
                 'has_attack': False
             })
