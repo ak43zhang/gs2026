@@ -1787,7 +1787,8 @@
         // 渲染全债模式（复用现有 renderRanking，展示与正常模式同构）
         // 全债模式特点：以sssj表为主，展示所有有债券的股票/全部债券，
         //              叠加用户的过滤条件（行业、涨跌幅等），但不受"全/债"模式影响。
-        function renderAllBondMode() {
+        // @param {boolean} skipProcessing - 如果为true，跳过runPipeline和applyIntersection（v5已处理过）
+        function renderAllBondMode(skipProcessing) {
             if (!_allBondMode.enabled) return;
             
             // 写入 rawData（供其他逻辑读取，如买点、排序）
@@ -1795,6 +1796,21 @@
             const bondData = [..._allBondMode.rawBondData];
             _rankRawData['stock-ranking'] = stockData;
             _rankRawData['bond-ranking'] = bondData;
+            
+            // 如果skipProcessing为true，直接渲染（v5已处理过过滤和交集）
+            if (skipProcessing) {
+                renderRanking('stock-ranking', stockData);
+                renderRanking('bond-ranking', bondData);
+                updateStockFilterBadge();
+                updateBondFilterBadge();
+                // 交集音效检测
+                if (_intersectionMode) {
+                    try { _intersectSoundDetector.check((stockData || []).map(s => s.code)); } catch (e) {}
+                }
+                // 更新买点标注
+                try { runBuyPoints(); } catch (e) {}
+                return;
+            }
             
             // 先各自走标准过滤管线（行业、涨跌幅、主力净额、停攻时长等）
             let filteredStock = stockData;
@@ -9678,8 +9694,16 @@
                 _rankRawData['stock-ranking'] = stockData;
                 _rankRawData['bond-ranking'] = bondData;
 
-                renderRanking('stock-ranking', stockData);
-                renderRanking('bond-ranking', bondData);
+                // 【修复】全债模式下使用renderAllBondMode以触发声音检测
+                if (mode === 'allbond') {
+                    // 保存到_allBondMode以便renderAllBondMode使用
+                    _allBondMode.rawStockData = stockData;
+                    _allBondMode.rawBondData = bondData;
+                    renderAllBondMode(true); // true表示跳过重复处理
+                } else {
+                    renderRanking('stock-ranking', stockData);
+                    renderRanking('bond-ranking', bondData);
+                }
 
                 updateButtonUI(mode);
                 updateIntersectionUI(_appState.intersection);
