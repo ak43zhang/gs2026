@@ -29,12 +29,12 @@
 
 ### 1.4 交集设计（保持不变）
 
-| 模式 | 交集支持 |
-|------|---------|
-| 默认 | ✅ 支持 |
-| 全 | ❌ 不支持（强制关闭）|
-| 债 | ❌ 不支持（强制关闭）|
-| 全债 | ✅ 支持 |
+| 模式 | 交集支持 | 过滤条件支持 |
+|------|---------|-------------|
+| 默认 | ✅ 支持 | ✅ 支持（前端过滤） |
+| 全 | ❌ 不支持（强制关闭）| ❌ 不支持（忽略过滤） |
+| 债 | ❌ 不支持（强制关闭）| ❌ 不支持（忽略过滤） |
+| 全债 | ✅ 支持 | ✅ 支持（前端过滤） |
 
 ---
 
@@ -113,18 +113,28 @@ function onClickButton(mode) {
 | 债 | /attack-ranking/stock?limit=0 | /attack-ranking/bond/at-time | 有bond_code的 | 前端过滤 |
 | 全债 | /all-bond-ranking | /all-bond-ranking | 前端过滤 | 前端过滤 |
 
-### 3.3 模式切换逻辑
+### 3.3 完整模式切换矩阵
+
+| 当前模式 | 点击按钮 | 目标模式 | 交集 | 过滤条件 | 说明 |
+|---------|---------|---------|------|---------|------|
+| 任意 | 全 | 全模式 | **强制关闭** | **强制关闭** | 全模式不支持交集和过滤 |
+| 全模式 | 全 | **默认模式** | 恢复之前状态 | 恢复之前状态 | 取消全模式 |
+| 任意 | 债 | 债模式 | **强制关闭** | **强制关闭** | 债模式不支持交集和过滤 |
+| 债模式 | 债 | **默认模式** | 恢复之前状态 | 恢复之前状态 | 取消债模式 |
+| 任意 | 全债 | 全债模式 | 保持 | 保持 | 全债模式支持交集和过滤 |
+| 全债模式 | 全债 | **默认模式** | 保持 | 保持 | 取消全债模式 |
+| 任意 | 默认 | 默认模式 | 保持 | 保持 | 直接切换到默认模式 |
+
+### 3.4 模式切换逻辑
 
 ```javascript
 // 点击"全"按钮
 function toggleShowAll() {
     if (_appState.activeButton === 'all') {
         // 已处于全模式，切回默认
-        _appState.intersection = false;  // 清空交集
         onClickButton('default');
     } else {
         // 切换到全模式
-        _appState.intersection = false;  // 全模式不支持交集
         onClickButton('all');
     }
 }
@@ -132,10 +142,8 @@ function toggleShowAll() {
 // 点击"债"按钮
 function toggleShowBondOnly() {
     if (_appState.activeButton === 'bond') {
-        _appState.intersection = false;
         onClickButton('default');
     } else {
-        _appState.intersection = false;  // 债模式不支持交集
         onClickButton('bond');
     }
 }
@@ -147,6 +155,62 @@ function toggleAllBondMode() {
     } else {
         onClickButton('allbond');
     }
+}
+
+// 点击"默认"按钮（直接切换到默认）
+function toggleDefault() {
+    onClickButton('default');
+}
+```
+
+### 3.5 统一入口函数
+
+```javascript
+async function onClickButton(mode) {
+    // 1. 记录上一个模式（用于恢复）
+    const prevMode = _appState.activeButton;
+    
+    // 2. 设置新激活按钮
+    _appState.activeButton = mode;
+    
+    // 3. 处理交集（全/债模式强制关闭）
+    if (mode === 'all' || mode === 'bond') {
+        _appState.intersection = false;
+    }
+    // 其他模式保持交集状态
+    
+    // 4. 处理过滤条件（全/债模式不使用过滤）
+    // 过滤条件保存在状态中，但全/债模式查询时忽略
+    
+    // 5. 获取当前时间轴时间
+    const timeStr = getCurrentTimelineTime();
+    
+    // 6. 确定是否历史模式
+    _appState.isHistoryMode = !isLiveMode();
+    
+    // 7. 根据模式查询数据
+    await loadDataByMode(mode, timeStr);
+    
+    // 8. 应用过滤（默认/全债模式）
+    if (mode === 'default' || mode === 'allbond') {
+        applyFilters();
+    }
+    // 全/债模式：不过滤
+    
+    // 9. 应用交集（如果支持且开启）
+    if (supportsIntersection(mode) && _appState.intersection) {
+        applyIntersection();
+    }
+    
+    // 10. 渲染
+    renderBothRankings();
+    
+    // 11. 更新UI
+    updateButtonUI(mode);
+    updateIntersectionUI(_appState.intersection);
+    
+    // 12. 保存状态
+    saveAppState();
 }
 ```
 

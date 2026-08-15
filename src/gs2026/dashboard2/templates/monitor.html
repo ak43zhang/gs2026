@@ -1309,7 +1309,7 @@
         <!-- 三个排行榜 -->
         <div class="ranking-grid">
             <div class="ranking-card" style="position:relative;">
-                <h2 style="display:flex;align-items:center;justify-content:space-between;"><span style="display:flex;align-items:center;gap:4px;">📈 股票上攻排行<span id="stock-industry-tag" class="industry-filter-tag" style="display:none">行业：<span id="stock-industry-name"></span><span class="close-btn" onclick="selectIndustry(null);event.stopPropagation();">✕</span></span></span><span style="display:flex;align-items:center;gap:4px;position:relative;"><span class="filter-settings-btn" id="stock-showall-btn" onclick="toggleShowAll(event)" title="显示全部数据（跳过所有过滤条件）">全</span><span class="filter-settings-btn" id="stock-bondonly-btn" onclick="toggleShowBondOnly(event)" title="仅显示有债券数据的股票">债</span><span class="filter-settings-btn" id="stock-allbond-btn" onclick="toggleAllBondMode(event)" title="全债模式：以实时数据为主，显示所有有债券的股票">全债</span><span class="filter-settings-btn" id="stock-intersect-btn" onclick="toggleIntersection(event)" title="仅显示与债券榜的交集（按债券代码关联）">🔗</span><span class="filter-settings-btn" id="stock-intersect-sound-btn" onclick="toggleIntersectSound();event.stopPropagation();" title="交集命中音效">🔊</span><span class="filter-settings-btn" id="stock-filter-btn" onclick="toggleStockFilterPanel(event)" title="过滤条件">🔍</span><span class="col-settings-btn" onclick="toggleColSettings(event)" title="列设置">⚙️</span><span class="refresh-indicator" id="stock-refresh">●</span></span></h2>
+                <h2 style="display:flex;align-items:center;justify-content:space-between;"><span style="display:flex;align-items:center;gap:4px;">📈 股票上攻排行<span id="stock-industry-tag" class="industry-filter-tag" style="display:none">行业：<span id="stock-industry-name"></span><span class="close-btn" onclick="selectIndustry(null);event.stopPropagation();">✕</span></span></span><span style="display:flex;align-items:center;gap:4px;position:relative;"><span class="filter-settings-btn" id="stock-showall-btn" onclick="toggleShowAllV5()" title="显示全部数据（跳过所有过滤条件）">全</span><span class="filter-settings-btn" id="stock-bondonly-btn" onclick="toggleShowBondOnlyV5()" title="仅显示有债券数据的股票">债</span><span class="filter-settings-btn" id="stock-allbond-btn" onclick="toggleAllBondModeV5()" title="全债模式：以实时数据为主，显示所有有债券的股票">全债</span><span class="filter-settings-btn" id="stock-intersect-btn" onclick="toggleIntersectionV5()" title="仅显示与债券榜的交集（按债券代码关联）">交集</span><span class="filter-settings-btn" id="stock-intersect-sound-btn" onclick="toggleIntersectSound();event.stopPropagation();" title="交集命中音效">🔊</span><span class="filter-settings-btn" id="stock-filter-btn" onclick="toggleStockFilterPanel(event)" title="过滤条件">🔍</span><span class="col-settings-btn" onclick="toggleColSettings(event)" title="列设置">⚙️</span><span class="refresh-indicator" id="stock-refresh">●</span></span></h2>
                 <div class="ranking-scroll" id="stock-ranking"><div class="loading">加载中...</div></div>
                 <!-- 列设置面板 -->
                 <div class="col-settings-overlay" id="col-settings-overlay" onclick="closeColSettings()"></div>
@@ -1666,42 +1666,9 @@
 
         // 按指定时间加载数据（回放模式）
         async function loadDataAtTime(timeStr) {
-            _isLive = false;  // 【新增】固定时间后退出实时模式
-            _bpCurrentTime = timeStr;  // 记录当前时间轴时间
-            stopAutoRefresh();  // 【新增】停止自动刷新
-
-            // 更新实时按钮状态
-            const btn = document.getElementById('timeline-live-btn');
-            if (btn) {
-                btn.textContent = '○ 实时';
-                btn.className = 'timeline-btn live';
-            }
-
-            // 【全债模式】时间轴回放：拉取指定时间点的全债数据后返回
-            // 全债模式走独立数据源(all-bond-ranking)，不走普通上攻排行API
-            if (typeof _allBondMode !== 'undefined' && _allBondMode.enabled) {
-                await Promise.all([
-                    loadMarketStats(timeStr),
-                    loadAllBondData(timeStr),
-                    loadCombineSignal(timeStr)
-                ]);
-                loadRecentBuyPoints(timeStr);
-                await loadQuantHits();
-                updateLastUpdateTime();
-                return;
-            }
-
-            await Promise.all([
-                loadMarketStats(timeStr),
-                loadStockRankingAtTime(timeStr),
-                loadRankingAtTime('bond', timeStr),
-                loadRankingAtTime('industry', timeStr),
-                loadCombineSignal(timeStr)
-            ]);
-            loadRecentBuyPoints(timeStr);
-            // 【修复】时间轴切换时也加载量化选债历史命中
-            await loadQuantHits();
-            updateLastUpdateTime();
+            // 【v5】直接调用v5时间轴处理
+            await onTimelineChangeV5(timeStr);
+            return;
         }
 
         // 股票排行（统一接口，支持实时和时间轴）
@@ -1762,37 +1729,7 @@
 
         // ===== 全债模式功能 =====
 
-        // 切换全债模式
-        function toggleAllBondMode(e) {
-            e?.stopPropagation();
-            
-            // 与全模式互斥
-            if (_showAllMode) {
-                _showAllMode = false;
-                updateShowAllButtonStyle();
-            }
-            
-            // 与债模式互斥
-            if (_showBondOnlyMode) {
-                _showBondOnlyMode = false;
-                updateBondOnlyButtonStyle();
-            }
-            
-            // 切换全债模式
-            _allBondMode.enabled = !_allBondMode.enabled;
-            
-            // 更新按钮样式
-            updateAllBondButtonStyle();
-            
-            // 加载或恢复数据
-            if (_allBondMode.enabled) {
-                loadAllBondData();
-            } else {
-                // 恢复正常模式
-                rerenderStockRanking();
-                rerenderBondRanking();
-            }
-        }
+        // 【v5】toggleAllBondMode已删除，使用v5版本
 
         // 更新全债按钮样式
         function updateAllBondButtonStyle() {
@@ -2938,6 +2875,52 @@
             'bond-ranking':  null,
             'industry-ranking': null
         };
+
+        // ===== v5：应用状态管理 =====
+        const _appState = {
+            activeButton: 'default',
+            intersection: false,
+            filters: {},
+            isHistoryMode: false
+        };
+        const APP_STATE_KEY = 'gs2026_monitor_v5';
+
+        function saveAppState() {
+            try {
+                const toSave = {
+                    activeButton: _appState.activeButton,
+                    intersection: _appState.intersection,
+                    filters: _appState.filters
+                };
+                localStorage.setItem(APP_STATE_KEY, JSON.stringify(toSave));
+            } catch (e) {
+                console.warn('[saveAppState] 失败:', e);
+            }
+        }
+
+        function restoreAppState() {
+            try {
+                const saved = localStorage.getItem(APP_STATE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    _appState.activeButton = parsed.activeButton || 'default';
+                    _appState.intersection = parsed.intersection || false;
+                    _appState.filters = parsed.filters || {};
+                    return true;
+                }
+            } catch (e) {
+                console.warn('[restoreAppState] 失败:', e);
+            }
+            return false;
+        }
+
+        function getTimelineTime() {
+            return _isLive ? null : (_bpCurrentTime || null);
+        }
+
+        function supportsIntersection(mode) {
+            return mode === 'default' || mode === 'allbond';
+        }
 
         function toggleRankSort(rankId, field) {
             const st = _rankSort[rankId];
@@ -4422,49 +4405,7 @@
             if (btn) btn.style.background = _showBondOnlyMode ? '#81c784' : '';
         }
 
-        // 切换"显示全部"：开启则两榜直接展示全量原始数据，跳过所有过滤
-        function toggleShowAll(e) {
-            e && e.stopPropagation();
-            _showAllMode = !_showAllMode;
-            updateShowAllButtonStyle();
-            // 与债模式、交集、全债互斥
-            if (_showAllMode) {
-                _showBondOnlyMode = false;
-                updateBondOnlyButtonStyle();
-                _intersectionMode = false;
-                const ibtn = document.getElementById('stock-intersect-btn');
-                if (ibtn) ibtn.style.background = '';
-                // 关闭全债模式
-                if (_allBondMode.enabled) {
-                    _allBondMode.enabled = false;
-                    updateAllBondButtonStyle();
-                }
-            }
-            rerenderStockRanking();
-            rerenderBondRanking();
-        }
-
-        // 切换"仅显示有债券的股票"：股票榜只展示有bond_code的，债券榜展示全部
-        function toggleShowBondOnly(e) {
-            e && e.stopPropagation();
-            _showBondOnlyMode = !_showBondOnlyMode;
-            updateBondOnlyButtonStyle();
-            // 与全量、交集、全债互斥
-            if (_showBondOnlyMode) {
-                _showAllMode = false;
-                updateShowAllButtonStyle();
-                _intersectionMode = false;
-                const ibtn = document.getElementById('stock-intersect-btn');
-                if (ibtn) ibtn.style.background = '';
-                // 关闭全债模式
-                if (_allBondMode.enabled) {
-                    _allBondMode.enabled = false;
-                    updateAllBondButtonStyle();
-                }
-            }
-            rerenderStockRanking();
-            rerenderBondRanking();
-        }
+        // 【v5】切换函数已删除，使用v5版本
 
         // 计算交集：股票.bond_code === 债券.code
         function applyIntersection(stockData, bondData) {
@@ -4542,32 +4483,9 @@
             try { _intersectSoundDetector.check((stockResult || []).map(s => s.code)); } catch (e) {}
         }
 
-        // 切换交集模式
-        function toggleIntersection(e) {
-            e && e.stopPropagation();
-            _intersectionMode = !_intersectionMode;
-            const btn = document.getElementById('stock-intersect-btn');
-            if (btn) btn.style.background = _intersectionMode ? '#ffd54f' : '';
-            // 与显示全部和债模式互斥：开启交集时自动关闭
-            if (_intersectionMode && _showAllMode) {
-                _showAllMode = false;
-                const sbtn = document.getElementById('stock-showall-btn');
-                if (sbtn) sbtn.style.background = '';
-            }
-            if (_intersectionMode && _showBondOnlyMode) {
-                _showBondOnlyMode = false;
-                const bbtn = document.getElementById('stock-bondonly-btn');
-                if (bbtn) bbtn.style.background = '';
-            }
-            if (_intersectionMode) {
-                refreshBothWithIntersection();
-            } else {
-                // 关闭：清空音效基线（下次开启重新按"从无到有"判定）+ 两榜各自独立渲染
-                try { _intersectSoundDetector.reset(); } catch (e) {}
-                rerenderStockRanking();
-                rerenderBondRanking();
-            }
-        }
+        // 【v5】toggleIntersection已删除，使用v5版本
+
+        // 【v5】rerenderStockRanking保留但由v5调用
 
         function rerenderStockRanking() {
             const rawData = _rankRawData['stock-ranking'];
@@ -9691,7 +9609,152 @@
         // 页面加载时从MySQL加载方案
         document.addEventListener('DOMContentLoaded', function() {
             loadSchemesFromDB();
+            
+            // 【v5】初始化应用状态
+            setTimeout(function() {
+                initAppV5();
+            }, 100);
         });
+
+        // ===== v5：按钮函数 =====
+        async function onClickButton(mode) {
+            _appState.activeButton = mode;
+
+            if (mode === 'all' || mode === 'bond') {
+                _appState.intersection = false;
+            }
+
+            const timeStr = getTimelineTime();
+            _appState.isHistoryMode = !_isLive;
+
+            try {
+                let stockData = [], bondData = [];
+
+                if (mode === 'default') {
+                    const [stockRes, bondRes] = await Promise.all([
+                        fetch(`/api/monitor/attack-ranking/stock?limit=60${timeStr ? '&time=' + timeStr : ''}${getSelectedDate() ? '&date=' + getSelectedDate() : ''}`),
+                        fetch(`/api/monitor/attack-ranking/bond/at-time?time=${timeStr || ''}${getSelectedDate() ? '&date=' + getSelectedDate() : ''}`)
+                    ]);
+                    const stockR = await stockRes.json();
+                    const bondR = await bondRes.json();
+                    stockData = stockR.success ? (stockR.data || []) : [];
+                    bondData = bondR.success ? (bondR.data || []) : [];
+                    stockData = runPipeline(STOCK_PIPELINE, stockData);
+                    bondData = runPipeline(BOND_PIPELINE, bondData);
+                } else if (mode === 'all') {
+                    const [stockRes, bondRes] = await Promise.all([
+                        fetch(`/api/monitor/attack-ranking/stock?limit=0${timeStr ? '&time=' + timeStr : ''}${getSelectedDate() ? '&date=' + getSelectedDate() : ''}`),
+                        fetch(`/api/monitor/attack-ranking/bond/at-time?time=${timeStr || ''}${getSelectedDate() ? '&date=' + getSelectedDate() : ''}`)
+                    ]);
+                    const stockR = await stockRes.json();
+                    const bondR = await bondRes.json();
+                    stockData = stockR.success ? (stockR.data || []) : [];
+                    bondData = bondR.success ? (bondR.data || []) : [];
+                } else if (mode === 'bond') {
+                    const [stockRes, bondRes] = await Promise.all([
+                        fetch(`/api/monitor/attack-ranking/stock?limit=0${timeStr ? '&time=' + timeStr : ''}${getSelectedDate() ? '&date=' + getSelectedDate() : ''}`),
+                        fetch(`/api/monitor/attack-ranking/bond/at-time?time=${timeStr || ''}${getSelectedDate() ? '&date=' + getSelectedDate() : ''}`)
+                    ]);
+                    const stockR = await stockRes.json();
+                    const bondR = await bondRes.json();
+                    stockData = stockR.success ? (stockR.data || []).filter(s => s.bond_code && s.bond_code !== '-') : [];
+                    bondData = bondR.success ? (bondR.data || []) : [];
+                } else if (mode === 'allbond') {
+                    let url = `/api/monitor/all-bond-ranking${timeStr ? '?time=' + timeStr : ''}`;
+                    if (getSelectedDate()) url += (timeStr ? '&' : '?') + 'date=' + getSelectedDate();
+                    const r = await (await fetch(url)).json();
+                    stockData = r.success ? (r.data?.stocks || []) : [];
+                    bondData = r.success ? (r.data?.bonds || []) : [];
+                    stockData = runPipeline(STOCK_PIPELINE, stockData);
+                    bondData = runPipeline(BOND_PIPELINE, bondData);
+                }
+
+                if (supportsIntersection(mode) && _appState.intersection && stockData.length && bondData.length) {
+                    const result = applyIntersection(stockData, bondData);
+                    stockData = result.stockResult;
+                    bondData = result.bondResult;
+                }
+
+                _rankRawData['stock-ranking'] = stockData;
+                _rankRawData['bond-ranking'] = bondData;
+
+                renderRanking('stock-ranking', stockData);
+                renderRanking('bond-ranking', bondData);
+
+                updateButtonUI(mode);
+                updateIntersectionUI(_appState.intersection);
+                saveAppState();
+            } catch (e) {
+                console.error('[onClickButton] 失败:', e);
+            }
+        }
+
+        function toggleShowAllV5() {
+            onClickButton(_appState.activeButton === 'all' ? 'default' : 'all');
+        }
+
+        function toggleShowBondOnlyV5() {
+            onClickButton(_appState.activeButton === 'bond' ? 'default' : 'bond');
+        }
+
+        function toggleAllBondModeV5() {
+            onClickButton(_appState.activeButton === 'allbond' ? 'default' : 'allbond');
+        }
+
+        function toggleIntersectionV5() {
+            if (!supportsIntersection(_appState.activeButton)) {
+                showToast('当前模式不支持交集');
+                _appState.intersection = false;
+                updateIntersectionUI(false);
+                return;
+            }
+            _appState.intersection = !_appState.intersection;
+            updateIntersectionUI(_appState.intersection);
+            onClickButton(_appState.activeButton);
+        }
+
+        async function onTimelineChangeV5(timeStr) {
+            _bpCurrentTime = timeStr;
+            _isLive = false;
+            await onClickButton(_appState.activeButton);
+        }
+
+        function updateButtonUI(mode) {
+            const allBtn = document.getElementById('stock-showall-btn');
+            const bondBtn = document.getElementById('stock-bondonly-btn');
+            const allBondBtn = document.getElementById('stock-allbond-btn');
+
+            if (allBtn) allBtn.style.background = (mode === 'all') ? '#81c784' : '';
+            if (bondBtn) bondBtn.style.background = (mode === 'bond') ? '#81c784' : '';
+            if (allBondBtn) {
+                allBondBtn.style.background = (mode === 'allbond') ? '#81c784' : '';
+                allBondBtn.textContent = (mode === 'allbond') ? '✓全债' : '全债';
+            }
+
+            _showAllMode = (mode === 'all');
+            _showBondOnlyMode = (mode === 'bond');
+            _allBondMode.enabled = (mode === 'allbond');
+        }
+
+        function updateIntersectionUI(enabled) {
+            const btn = document.getElementById('stock-intersect-btn');
+            if (btn) {
+                btn.style.background = enabled ? '#81c784' : '';
+                btn.textContent = enabled ? '✓交集' : '交集';
+            }
+            _intersectionMode = enabled;
+        }
+
+        async function initAppV5() {
+            const restored = restoreAppState();
+            if (restored) {
+                updateButtonUI(_appState.activeButton);
+                updateIntersectionUI(_appState.intersection);
+                await onClickButton(_appState.activeButton);
+            } else {
+                await onClickButton('default');
+            }
+        }
     </script>
     
     <!-- 阅读进度管理器 -->
