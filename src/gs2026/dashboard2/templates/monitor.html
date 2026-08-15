@@ -1854,30 +1854,57 @@
         function renderAllBondMode() {
             if (!_allBondMode.enabled) return;
             
-            // ===== 股票：写入 rawData 并走标准过滤管线 =====
+            // 写入 rawData（供其他逻辑读取，如买点、排序）
             const stockData = [..._allBondMode.rawStockData];
+            const bondData = [..._allBondMode.rawBondData];
             _rankRawData['stock-ranking'] = stockData;
-            // 应用标准过滤管线（行业、涨跌幅、主力净额等），复用 runPipeline
+            _rankRawData['bond-ranking'] = bondData;
+            
+            // 先各自走标准过滤管线（行业、涨跌幅、主力净额、停攻时长等）
             let filteredStock = stockData;
+            let filteredBond = bondData;
             try {
                 filteredStock = runPipeline(STOCK_PIPELINE, stockData);
             } catch (e) {
                 console.warn('[AllBond] 股票过滤管线异常，展示全量:', e);
             }
-            renderRanking('stock-ranking', filteredStock);
-            updateStockFilterBadge();
-            
-            // ===== 债券：写入 rawData 并走标准过滤管线 =====
-            const bondData = [..._allBondMode.rawBondData];
-            _rankRawData['bond-ranking'] = bondData;
-            let filteredBond = bondData;
             try {
                 filteredBond = runPipeline(BOND_PIPELINE, bondData);
             } catch (e) {
                 console.warn('[AllBond] 债券过滤管线异常，展示全量:', e);
             }
-            renderRanking('bond-ranking', filteredBond);
-            updateBondFilterBadge();
+            
+            // 【交集模式】全债模式下若开启交集，对过滤后的数据再做股债交集
+            // 交集：股票.bond_code === 债券.code，两榜只保留互相匹配的
+            if (_intersectionMode) {
+                let { stockResult, bondResult } = applyIntersection(filteredStock, filteredBond);
+                // 【关键】交集后按债券代码排序，确保两榜同步（股票第N行.bond_code === 债券第N行.code）
+                bondResult.sort((a, b) => String(a.code).localeCompare(String(b.code)));
+                // 股票按 bond_code 匹配债券顺序
+                const bondOrder = new Map(bondResult.map((b, i) => [String(b.code), i]));
+                stockResult.sort((a, b) => {
+                    const ia = bondOrder.get(String(a.bond_code)) ?? 9999;
+                    const ib = bondOrder.get(String(b.bond_code)) ?? 9999;
+                    return ia - ib;
+                });
+                // 【关键】更新 _rankRawData 为交集后的数据（供其他逻辑读取）
+                _rankRawData['stock-ranking'] = stockResult;
+                _rankRawData['bond-ranking'] = bondResult;
+                // 【关键】交集模式下设置特殊排序状态，让renderRanking跳过内部排序
+                _currentSortState = { field: '__intersect_skip__', order: 'asc' };
+                renderRanking('stock-ranking', stockResult);
+                renderRanking('bond-ranking', bondResult);
+                updateStockFilterBadge();
+                updateBondFilterBadge();
+                // 交集音效检测（与普通交集模式一致）
+                try { _intersectSoundDetector.check((stockResult || []).map(s => s.code)); } catch (e) {}
+            } else {
+                // 非交集：两榜各自独立渲染
+                renderRanking('stock-ranking', filteredStock);
+                renderRanking('bond-ranking', filteredBond);
+                updateStockFilterBadge();
+                updateBondFilterBadge();
+            }
             
             // 更新买点标注
             try { runBuyPoints(); } catch (e) {}
@@ -2935,7 +2962,8 @@
 
         function sortRankData(rankId, data) {
             const st = _rankSort[rankId];
-            if (!st || !st.field) return data;
+            // 【交集模式】特殊标记 __intersect_skip__ 表示跳过内部排序（已由外部排序好）
+            if (!st || !st.field || st.field === '__intersect_skip__') return data;
 
             // 【买卖点】分离锚定行和普通行，锚定行不参与排序
             const anchors = loadBuyAnchors();
