@@ -9716,6 +9716,18 @@
         async function onTimelineChangeV5(timeStr) {
             _bpCurrentTime = timeStr;
             _isLive = false;
+            _appState.isHistoryMode = true;
+            
+            // 【修复】停止自动刷新（历史模式不自动刷新）
+            stopAutoRefresh();
+            
+            // 更新实时按钮状态
+            const btn = document.getElementById('timeline-live-btn');
+            if (btn) {
+                btn.textContent = '○ 实时';
+                btn.className = 'timeline-btn live';
+            }
+            
             await onClickButton(_appState.activeButton);
         }
 
