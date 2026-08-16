@@ -9760,13 +9760,20 @@
                     stockData = stockR.success ? (stockR.data || []).filter(s => s.bond_code && s.bond_code !== '-') : [];
                     bondData = bondR.success ? (bondR.data || []) : [];
                 } else if (mode === 'allbond') {
+                    // 【全债】拉取原始数据，交给 renderAllBondMode 走标准过滤+交集+置顶（不在此处预过滤）
                     let url = `/api/monitor/all-bond-ranking${timeStr ? '?time=' + timeStr : ''}`;
                     if (getSelectedDate()) url += (timeStr ? '&' : '?') + 'date=' + getSelectedDate();
                     const r = await (await fetch(url)).json();
-                    stockData = r.success ? (r.data?.stocks || []) : [];
-                    bondData = r.success ? (r.data?.bonds || []) : [];
-                    stockData = runPipeline(STOCK_PIPELINE, stockData);
-                    bondData = runPipeline(BOND_PIPELINE, bondData);
+                    _allBondMode.rawStockData = r.success ? (r.data?.stocks || []) : [];
+                    _allBondMode.rawBondData = r.success ? (r.data?.bonds || []) : [];
+                    // 先更新按钮状态（含 _allBondMode.enabled=true），否则 renderAllBondMode 会因 !enabled 提前 return
+                    updateButtonUI(mode);
+                    // 同步交集状态到 _intersectionMode（renderAllBondMode 内部依赖它）
+                    _intersectionMode = (supportsIntersection(mode) && _appState.intersection);
+                    updateIntersectionUI(_appState.intersection);
+                    renderAllBondMode(false); // 内部完成过滤/交集/置顶/声音
+                    saveAppState();
+                    return; // 全债分支独立返回，不走下方通用渲染
                 }
 
                 if (supportsIntersection(mode) && _appState.intersection && stockData.length && bondData.length) {
@@ -9778,16 +9785,8 @@
                 _rankRawData['stock-ranking'] = stockData;
                 _rankRawData['bond-ranking'] = bondData;
 
-                // 【修复】全债模式下使用renderAllBondMode以触发声音检测
-                if (mode === 'allbond') {
-                    // 保存到_allBondMode以便renderAllBondMode使用
-                    _allBondMode.rawStockData = stockData;
-                    _allBondMode.rawBondData = bondData;
-                    renderAllBondMode(true); // true表示跳过重复处理
-                } else {
-                    renderRanking('stock-ranking', stockData);
-                    renderRanking('bond-ranking', bondData);
-                }
+                renderRanking('stock-ranking', stockData);
+                renderRanking('bond-ranking', bondData);
 
                 updateButtonUI(mode);
                 updateIntersectionUI(_appState.intersection);
