@@ -4746,7 +4746,7 @@
                     { value: '0', label: '不限' },
                     { value: '10', label: '10' },
                     { value: '20', label: '20' },
-                    { value: '30', label: '30', default: true },
+                    { value: '35', label: '35', default: true },
                     { value: '50', label: '50' },
                 ],
                 onChange: 'onBondSelectChange()',
@@ -4807,7 +4807,7 @@
                 } else if (f.type === 'select') {
                     // 优先级：已渲染的DOM值 > 持久化值 > 默认
                     const liveEl = document.getElementById(f.selectId);
-                    const dflt = (f.selectId === 'bond-topn-amount') ? '30' : '0';
+                    const dflt = (f.selectId === 'bond-topn-amount') ? '35' : '0';
                     const persisted = getPersistedValue(f.selectId);
                     const curVal = liveEl ? liveEl.value : (persisted !== undefined ? persisted : dflt);
                     html += `<label>${f.label}</label>`;
@@ -4878,7 +4878,7 @@
         }
 
         // 跟踪金额筛选当前值（面板渲染用）
-        let _bondTopNAmountVal = '30';
+        let _bondTopNAmountVal = '35';
 
         // 债券绿名单过滤状态
         let _bondGreenFilterEnabled = false;
