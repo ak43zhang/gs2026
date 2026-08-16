@@ -12,6 +12,9 @@ from gs2026.utils import mysql_util as mu
 
 logger = log_util.setup_logger(__name__)
 
+# 涨停概念统计时忽略的通用/非特定概念（融资融券、深股通、沪股通等无实际板块意义）
+EXCLUDED_CONCEPTS = {'融资融券', '深股通', '沪股通', '转融券标的', '融券标的'}
+
 url = config_util.get_config('common.url')
 # 确保使用utf8mb4字符集以支持完整中文
 if 'charset=' not in url:
@@ -581,6 +584,8 @@ def _analyze_ztb_tags(zt_codes: List[str]) -> Dict:
             for ind in stock_data.get('industries', []):
                 industry_counter[ind] += 1
             for con in stock_data.get('concepts', []):
+                if con in EXCLUDED_CONCEPTS:
+                    continue  # 忽略融资融券/深股通/沪股通等通用概念
                 concept_counter[con] += 1
     
     # 构建名称→代码映射

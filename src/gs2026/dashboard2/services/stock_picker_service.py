@@ -17,6 +17,9 @@ from gs2026.utils import mysql_util, config_util, redis_util
 
 logger = logging.getLogger(__name__)
 
+# 涨停概念统计时忽略的通用/非特定概念（融资融券、深股通、沪股通等无实际板块意义）
+EXCLUDED_CONCEPTS = {'融资融券', '深股通', '沪股通', '转融券标的', '融券标的'}
+
 # 内存缓存
 _stock_cache: Dict[str, dict] = {}
 _pinyin_searcher = None
@@ -606,6 +609,8 @@ def get_ztb_tags(date: str = None) -> dict:
             for ind in stock_data['industries']:
                 industry_counter[ind] += 1
             for con in stock_data['concepts']:
+                if con in EXCLUDED_CONCEPTS:
+                    continue  # 忽略融资融券/深股通/沪股通等通用概念
                 concept_counter[con] += 1
     
     # 3. 构建名称→代码映射（从搜索器获取）
@@ -769,6 +774,8 @@ def get_mainline_tags(date: str = None, time_str: str = None, top: int = 5) -> d
             for ind in stock_data['industries']:
                 industry_counter[ind] += 1
             for con in stock_data['concepts']:
+                if con in EXCLUDED_CONCEPTS:
+                    continue  # 忽略融资融券/深股通/沪股通等通用概念
                 concept_counter[con] += 1
 
     # 名称 -> code（按 type 分离，避免行业/概念同名串码）
