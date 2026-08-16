@@ -5154,9 +5154,17 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ code: code, name: name || code })
             }).then(function (r) {
-                console.log('[锚定填单] 已请求华泰填单:', code);
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            }).then(function (j) {
+                if (j.success) {
+                    console.log('[锚定填单] 华泰填单成功:', code, j.message || '');
+                } else {
+                    console.warn('[锚定填单] 华泰返回失败:', code, j.error || j.message || '未知错误');
+                }
             }).catch(function (e) {
-                console.warn('[锚定填单] 华泰未连接/失败(锚定标记仍生效):', e); // 无网页通知，静默降级
+                console.warn('[锚定填单] 华泰未连接/失败(锚定标记仍生效):', e.message || e);
+                // 静默降级：无网页通知，锚定状态已保存，后续可手动补填
             });
         }
 
@@ -9036,7 +9044,7 @@
         // ==================== 【音效：债券卖点触发】 ====================
         // 卖点声音：green→red 时连响 3 个 tick（1 tick = REFRESH_INTERVAL = 3秒 ≈ 9秒）
         // 后触发覆盖先触发（同时多只变红只响最后一只）；响完 3 遍自动停
-        SoundFX.register('maidian', "{{ url_for('static', filename='sounds/zhongla.mp3') }}"); // 占位音，后续替换
+        SoundFX.register('maidian', "{{ url_for('static', filename='sounds/yujie_sell.mp3') }}"); // 御姐音："还不走？还要抗吗？"
         var _sellAlertTimer = null;
         function playSellAlert() {
             if (!SoundFX.isEnabled('sell_sound_enabled')) return;
