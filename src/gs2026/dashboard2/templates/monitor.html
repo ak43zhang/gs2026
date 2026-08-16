@@ -9044,7 +9044,7 @@
         // ==================== 【音效：债券卖点触发】 ====================
         // 卖点声音：green→red 时连响 3 个 tick（1 tick = REFRESH_INTERVAL = 3秒 ≈ 9秒）
         // 后触发覆盖先触发（同时多只变红只响最后一只）；响完 3 遍自动停
-        SoundFX.register('maidian', "{{ url_for('static', filename='sounds/sichuan_sell.mp3') }}"); // 四川方言："还不走，想站岗吗？"
+        SoundFX.register('maidian', "{{ url_for('static', filename='sounds/cantonese_sell.mp3') }}"); // 粤语："还不走，想站岗吗？"
         var _sellAlertTimer = null;
         function playSellAlert() {
             if (!SoundFX.isEnabled('sell_sound_enabled')) return;
