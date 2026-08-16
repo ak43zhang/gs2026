@@ -345,6 +345,7 @@ except ImportError as e:
     _auto_trader_enabled = False
     # logger.warning(f"[auto_trader] 模块导入失败: {e}")
 # 可插拔模块结束
+_auto_trader_enabled = False  # 【锚定唯一入口】强制屏蔽 auto_trader HTTP 推送（/api/auto_trade/hit）；华泰只保留锚定填单入口
 
 warnings.filterwarnings("ignore", category=SAWarning)
 

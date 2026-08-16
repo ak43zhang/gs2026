@@ -1319,7 +1319,7 @@
                 <div class="filter-panel" id="stock-filter-panel" style="display:none;top:40px;right:40px;"></div>
             </div>
             <div class="ranking-card" style="position:relative;">
-                <h2 style="display:flex;align-items:center;justify-content:space-between;"><span style="display:flex;align-items:center;gap:4px;">💹 债券上攻排行<span id="bond-industry-tag" class="industry-filter-tag" style="display:none">行业：<span id="bond-industry-name"></span><span class="close-btn" onclick="selectIndustry(null);event.stopPropagation();">✕</span></span></span><span style="display:flex;align-items:center;gap:4px;position:relative;"><span class="filter-settings-btn" id="bond-charts-btn" onclick="showBondChartsModal(event)" title="查看当前榜单所有分时图">📊</span><span class="filter-settings-btn" id="bond-filter-btn" onclick="toggleBondFilterPanel(event)" title="过滤条件">🔍</span><span class="filter-settings-btn" id="bond-sell-btn" onclick="toggleBondSellPanel(event)" title="卖点信号">📋</span><span class="filter-settings-btn" id="bond-log-btn" onclick="toggleBondSellLogPanel(event)" title="操作记录">📜</span><span class="col-settings-btn" onclick="toggleBondColSettings(event)" title="列设置">⚙️</span><span class="refresh-indicator" id="bond-refresh">●</span></span></h2>
+                <h2 style="display:flex;align-items:center;justify-content:space-between;"><span style="display:flex;align-items:center;gap:4px;">💹 债券上攻排行<span id="bond-industry-tag" class="industry-filter-tag" style="display:none">行业：<span id="bond-industry-name"></span><span class="close-btn" onclick="selectIndustry(null);event.stopPropagation();">✕</span></span></span><span style="display:flex;align-items:center;gap:4px;position:relative;"><span class="filter-settings-btn" id="bond-charts-btn" onclick="showBondChartsModal(event)" title="查看当前榜单所有分时图">📊</span><span class="filter-settings-btn" id="bond-filter-btn" onclick="toggleBondFilterPanel(event)" title="过滤条件">🔍</span><span class="filter-settings-btn" id="bond-sell-btn" onclick="toggleBondSellPanel(event)" title="卖点信号">📋</span><span class="filter-settings-btn" id="bond-log-btn" onclick="toggleBondSellLogPanel(event)" title="操作记录">📜</span><span class="filter-settings-btn" id="bond-sell-sound-btn" onclick="toggleSellSound();event.stopPropagation();" title="卖点触发音效">🔊</span><span class="col-settings-btn" onclick="toggleBondColSettings(event)" title="列设置">⚙️</span><span class="refresh-indicator" id="bond-refresh">●</span></span></h2>
                 <div class="ranking-scroll" id="bond-ranking"><div class="loading">加载中...</div></div>
                 <!-- 债券列设置面板 -->
                 <div class="col-settings-overlay" id="bond-col-settings-overlay" onclick="closeBondColSettings()"></div>
@@ -4480,6 +4480,7 @@
                             st.state = 'red';
                             saveBuyAnchors(anchors);
                             appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+                            playSellAlert(); // 【★卖点声音】后触发覆盖先触发
                         }
                     }
                 });
@@ -5042,9 +5043,9 @@
             try {
                 const log = loadSellLog();
                 const today = getAnchorTradeDate();
-                let entry = log.logs.find(l => l.code === code && l.date === today && !l.closed);
+                let entry = log.logs.find(l => l.code === code && l.date === today && !l.closed && !l.deleted);
                 if (!entry) {
-                    entry = { date: today, code, name: name || code, closed: false, events: [] };
+                    entry = { date: today, code, name: name || code, closed: false, deleted: false, events: [] };
                     log.logs.push(entry);
                 }
                 entry.events.push({
@@ -5144,6 +5145,21 @@
         }
 
         // ---- 状态切换：白→绿→白 / 红→白（点击锚定点按钮）----
+        // 【锚定填单】华泰唯一入口：白→绿时激活华泰软件并填好买单（只填不提交，用户手动点买入）
+        var _HUATAI_ONLY_ANCHOR = true;  // 华泰唯一入口标记：屏蔽其余自动触点
+        function fillHuaTaiBuy(code, name) {
+            // 价/量不传 = 华泰软件默认（软件自动填价、自动数量）
+            fetch('http://127.0.0.1:8081/api/prepare_buy', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code: code, name: name || code })
+            }).then(function (r) {
+                console.log('[锚定填单] 已请求华泰填单:', code);
+            }).catch(function (e) {
+                console.warn('[锚定填单] 华泰未连接/失败(锚定标记仍生效):', e); // 无网页通知，静默降级
+            });
+        }
+
         function toggleBondAnchor(code, event) {
             if (event) { event.stopPropagation(); }  // 阻止触发行的分时图弹窗
             // 【买卖点】仅实时模式可操作
@@ -5174,6 +5190,8 @@
                 };
                 saveBuyAnchors(anchors);
                 appendSellLog(code, item.name, 'buy', item);
+                // 【★锚定填单】华泰半自动填单（仅白→绿；历史模式此函数已提前 return）
+                fillHuaTaiBuy(code, item.name);
             } else {
                 // 绿/红 → 白：手动解除
                 appendSellLog(code, (item && item.name) || code, 'close', item || cur.anchor);
@@ -5405,7 +5423,7 @@
          * @returns {Object} 当日盈亏统计
          */
         function calculateDailyPnL(logs, date) {
-            const dayEntries = logs.filter(l => l.date === date);
+            const dayEntries = logs.filter(l => l.date === date && !l.deleted);
             let totalRealized = 0;
             let totalUnrealized = 0;
             let profitCount = 0;
@@ -5572,6 +5590,8 @@
             }
 
             const log = loadSellLog();
+            // 【逻辑删除】是否显示已删除记录
+            const showDeleted = localStorage.getItem('sell_log_show_deleted') === 'true';
             // 【修改】添加data-scroll-container标记以便保存滚动位置
             let html = '<div data-scroll-container style="padding:10px;max-height:400px;overflow-y:auto;">';
             html += '<h4 style="margin:0 0 10px 0;">操作记录</h4>';
@@ -5581,6 +5601,8 @@
                 // 按日期分组
                 const byDate = {};
                 log.logs.forEach(entry => {
+                    // 【逻辑删除】隐藏已删除（除非开启显示）
+                    if (entry.deleted && !showDeleted) return;
                     const d = entry.date || '未知日期';
                     if (!byDate[d]) byDate[d] = [];
                     byDate[d].push(entry);
@@ -5622,11 +5644,18 @@
                         const currentData = getCurrentBondData(entry.code);
                         const pnl = calculatePnL(entry, currentData);
 
-                        html += '<div style="margin-bottom:8px;padding:6px;background:#f9f9f9;border-radius:4px;">';
+                        // 【逻辑删除】已删除记录：灰显+删除线
+                        const delStyle = entry.deleted ? 'opacity:0.45;text-decoration:line-through;' : '';
+                        html += '<div style="margin-bottom:8px;padding:6px;background:#f9f9f9;border-radius:4px;' + delStyle + '">';
 
                         // 【修改】标题行增加盈亏标签
                         html += '<div style="font-weight:bold;display:flex;justify-content:space-between;align-items:center;">';
-                        html += '<span>' + (entry.name || entry.code) + ' <span style="color:#666;font-size:12px;">' + entry.code + '</span></span>';
+                        html += '<span>' + (entry.name || entry.code) + ' <span style="color:#666;font-size:12px;">' + entry.code + '</span>';
+                        // 【逻辑删除】删除/恢复按钮
+                        const delBtn = entry.deleted
+                            ? '<button onclick="restoreSellLog(\'' + date + '\',\'' + entry.code + '\')" style="margin-left:6px;font-size:11px;color:#4caf50;cursor:pointer;border:none;background:none;text-decoration:none;">恢复</button>'
+                            : '<button onclick="softDeleteSellLog(\'' + date + '\',\'' + entry.code + '\')" style="margin-left:6px;font-size:11px;color:#c00;cursor:pointer;border:none;background:none;">删除</button>';
+                        html += delBtn + '</span>';
 
                         // 【新增】显示盈亏标签
                         if (pnl.status === 'closed') {
@@ -5684,6 +5713,7 @@
                 });
             }
             html += '<div style="margin-top:10px;text-align:right;">';
+            html += '<button onclick="toggleShowDeleted()" style="margin-right:8px;color:#666;">' + (showDeleted ? '隐藏已删除' : '显示已删除') + '</button>';
             html += '<button onclick="clearSellLog()" style="margin-right:8px;color:#c00;">清空记录</button>';
             html += '<button onclick="closeBondSellLogPanel()">关闭</button>';
             html += '</div>';
@@ -5701,6 +5731,25 @@
         function clearSellLog() {
             if (!confirm('确定清空所有操作记录？')) return;
             try { localStorage.removeItem(BUY_SELL_LOG_KEY); } catch (e) {}
+            renderBondSellLogPanel();
+        }
+
+        // 【逻辑删除】按 date+code 标记 deleted=true（原始保留，实际操作与实际成交清单都在）
+        function softDeleteSellLog(date, code) {
+            const log = loadSellLog();
+            const entry = log.logs.find(function (l) { return l.date === date && l.code === code; });
+            if (entry) { entry.deleted = true; saveSellLog(log); renderBondSellLogPanel(); }
+        }
+        // 【恢复】deleted=false
+        function restoreSellLog(date, code) {
+            const log = loadSellLog();
+            const entry = log.logs.find(function (l) { return l.date === date && l.code === code; });
+            if (entry) { entry.deleted = false; saveSellLog(log); renderBondSellLogPanel(); }
+        }
+        // 【显示/隐藏已删除】面板级切换，存 localStorage
+        function toggleShowDeleted() {
+            const cur = localStorage.getItem('sell_log_show_deleted') === 'true';
+            localStorage.setItem('sell_log_show_deleted', cur ? 'false' : 'true');
             renderBondSellLogPanel();
         }
 
@@ -5734,6 +5783,7 @@
                                 st.state = 'red';
                                 saveBuyAnchors(anchors);
                                 appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+                                playSellAlert(); // 【★卖点声音】后触发覆盖先触发
                             }
                         }
                     });
@@ -5771,6 +5821,7 @@
                                 st.state = 'red';
                                 saveBuyAnchors(anchors);
                                 appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+                                playSellAlert(); // 【★卖点声音】后触发覆盖先触发
                             }
                         }
                     });
@@ -5826,6 +5877,7 @@
                             st.state = 'red';
                             saveBuyAnchors(anchors);
                             appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
+                            playSellAlert(); // 【★卖点声音】后触发覆盖先触发
                         }
                     }
                 });
@@ -8981,6 +9033,38 @@
         document.addEventListener('DOMContentLoaded', updateIntersectSoundIcon);
         // ==================== 【音效 END】 ====================
 
+        // ==================== 【音效：债券卖点触发】 ====================
+        // 卖点声音：green→red 时连响 3 个 tick（1 tick = REFRESH_INTERVAL = 3秒 ≈ 9秒）
+        // 后触发覆盖先触发（同时多只变红只响最后一只）；响完 3 遍自动停
+        SoundFX.register('maidian', "{{ url_for('static', filename='sounds/zhongla.mp3') }}"); // 占位音，后续替换
+        var _sellAlertTimer = null;
+        function playSellAlert() {
+            if (!SoundFX.isEnabled('sell_sound_enabled')) return;
+            if (_sellAlertTimer) { clearTimeout(_sellAlertTimer); _sellAlertTimer = null; } // 覆盖上一序列
+            var n = 0;
+            function beep() {
+                SoundFX.play('maidian', 'sell_sound_enabled');
+                n++;
+                if (n < 3) { _sellAlertTimer = setTimeout(beep, REFRESH_INTERVAL); }
+                else { _sellAlertTimer = null; } // 响完 3 遍自动停
+            }
+            beep();
+        }
+        function toggleSellSound() {
+            SoundFX.toggle('sell_sound_enabled');
+            updateSellSoundIcon();
+        }
+        function updateSellSoundIcon() {
+            var btn = document.getElementById('bond-sell-sound-btn');
+            if (!btn) return;
+            var on = SoundFX.isEnabled('sell_sound_enabled');
+            btn.textContent = on ? '🔊' : '🔇';
+            btn.style.opacity = on ? '1' : '0.5';
+            btn.title = (on ? '卖点触发音效：开（点击关闭）' : '卖点触发音效：关（点击开启）');
+        }
+        document.addEventListener('DOMContentLoaded', updateSellSoundIcon);
+        // ==================== 【卖点音效 END】 ====================
+
         // 效果追踪函数已移至 backtest.html
 
         // ==================== Tab切换：买点候选 | 量化选债 ====================
@@ -9299,7 +9383,7 @@
                         showNewDataBadge(_newHitsCount);
                         // 交易助手
                         res.hits.forEach(function(hit) {
-                            if (hit.signal_status === 'entry' || hit.signal_status === 'holding') {
+                            if (!_HUATAI_ONLY_ANCHOR && (hit.signal_status === 'entry' || hit.signal_status === 'holding')) {
                                 callTraderBuy(hit.bond_code, hit.bond_name, hit.entry_price, 1);
                             }
                         });
