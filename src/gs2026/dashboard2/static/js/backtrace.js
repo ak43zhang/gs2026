@@ -83,6 +83,9 @@ function getStockConfig() {
         stock_topn_window_mode: (document.getElementById('stockTopNWindowMode') || {}).value || 'ranking',
         stock_topn_count: parseInt(document.getElementById('stockTopNCount').value) || 0,
         stock_topn_count_mode: (document.getElementById('stockTopNCountMode') || {}).value || 'ranking',
+        // 【新增】仅前N金额
+        stock_topn_amount: parseInt((document.getElementById('stockTopNAmount') || {}).value) || 0,
+        stock_topn_amount_mode: (document.getElementById('stockTopNAmountMode') || {}).value || 'ranking',
         // 【修改】涨跌幅区间
         stock_change_min: parseFloat(document.getElementById('stockChangeMin').value) || null,
         stock_change_max: parseFloat(document.getElementById('stockChangeMax').value) || null,
@@ -948,6 +951,8 @@ async function syncMonitorConditions() {
                 'topn_window_mode': { id: 'stockTopNWindowMode', type: 'select' },
                 'topn_count': { id: 'stockTopNCount', type: 'select' },
                 'topn_count_mode': { id: 'stockTopNCountMode', type: 'select' },
+                'topn_amount': { id: 'stockTopNAmount', type: 'select' },
+                'topn_amount_mode': { id: 'stockTopNAmountMode', type: 'select' },
                 'min1_amount_topn': { id: 'stockMin1AmountTopN', type: 'number' },
                 'min1_amount_topn_mode': { id: 'stockMin1AmountTopNMode', type: 'select' },
                 'stop_duration_lt': { id: 'stockStopDurationLt', type: 'number' },

@@ -22,6 +22,7 @@ class FilterConfig:
     stock_topn_sectors_pct: int = 0            # 仅行业涨幅前N
     stock_topn_window: int = 0                 # 仅前N区间次数
     stock_topn_count: int = 0                  # 仅前N次数
+    stock_topn_amount: int = 0                 # 仅前N金额
     stock_min1_amount_topn: int = 0            # 仅1分钟金额前N
     stock_min1_change_min: float = 0.0         # 1分钟涨幅 > N（%）【兼容旧版】
     stock_min1_change_max: Optional[float] = None  # 【新增】1分钟涨幅区间最大值
@@ -32,6 +33,7 @@ class FilterConfig:
     stock_topn_sectors_pct_mode: str = 'ranking'
     stock_topn_window_mode: str = 'ranking'
     stock_topn_count_mode: str = 'ranking'
+    stock_topn_amount_mode: str = 'ranking'
     stock_change_min_mode: str = 'ranking'
     stock_change_range_mode: str = 'ranking'     # 【新增】涨跌幅区间模式
     stock_min1_amount_topn_mode: str = 'ranking'
@@ -154,6 +156,7 @@ class FilterConfig:
             stock_topn_sectors_pct=_int('stock_topn_sectors_pct', 'topn_industry_pct', 'topn_sectors_pct'),
             stock_topn_window=_int('stock_topn_window', 'topn_window'),
             stock_topn_count=_int('stock_topn_count', 'topn_count'),
+            stock_topn_amount=_int('stock_topn_amount', 'topn_amount'),
             stock_min1_amount_topn=_int('stock_min1_amount_topn'),
             # 【修改】区间字段使用 default=None，空值不触发过滤
             stock_min1_change_min=_float('stock_min1_change_min', default=None),
@@ -164,6 +167,7 @@ class FilterConfig:
             stock_topn_sectors_pct_mode=_mode('stock_topn_sectors_pct_mode', 'topn_sectors_pct_mode'),
             stock_topn_window_mode=_mode('stock_topn_window_mode', 'topn_window_mode'),
             stock_topn_count_mode=_mode('stock_topn_count_mode', 'topn_count_mode'),
+            stock_topn_amount_mode=_mode('stock_topn_amount_mode', 'topn_amount_mode'),
             stock_min1_amount_topn_mode=_mode('stock_min1_amount_topn_mode'),
             stock_min1_change_min_mode=_mode('stock_min1_change_min_mode'),
             stock_change_min_mode=_mode('stock_change_min_mode', 'change_min_mode'),

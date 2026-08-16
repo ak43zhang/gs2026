@@ -131,6 +131,12 @@ class UnifiedPipeline:
                 self.config.stock_topn_count,
                 self.config.stock_topn_count_mode))
         
+        # 【新增】仅前N金额（排名型，支持 ranking/predicate 双模式）
+        if self.config.stock_topn_amount > 0:
+            filters.append(TopNAmountFilter(
+                self.config.stock_topn_amount,
+                self.config.stock_topn_amount_mode))
+        
         # 【修改】涨跌幅区间（支持 ranking/predicate 双模式）
         # 优先使用区间，兼容旧版单值
         if self.config.stock_change_min is not None or self.config.stock_change_max is not None:
