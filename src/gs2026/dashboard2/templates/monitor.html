@@ -4103,6 +4103,8 @@
                     topn_window_mode: kindOverride['stock:topn_window'] || 'ranking',  // 【修复】修正键名
                     topn_count: parseInt(state['stock-topn-count-rank']) || 0,
                     topn_count_mode: kindOverride['stock:topn_count'] || 'ranking',  // 【修复】修正键名
+                    topn_amount: parseInt(state['stock-topn-amount']) || 0,
+                    topn_amount_mode: kindOverride['stock:topn_amount'] || 'ranking',  // 【新增】仅前N金额
                     min1_amount_topn: parseInt(state['stock-min1-amount-topn']) || 0,
                     min1_amount_topn_mode: kindOverride['stock:min1_amount_topn'] || 'ranking',  // 【修复】修正键名
                     stop_duration_lt: parseInt(state['stock-stop-duration-lt']) || 0,
@@ -4378,6 +4380,10 @@
                             selectId: 'stock-topn-count-rank',
                             isActive: () => { const el = document.getElementById('stock-topn-count-rank'); return !!(el && parseInt(el.value) > 0); },
                             apply: (d, mode) => applyToggleableFilter(d, mode, 'stock-topn-count-rank', 'count') },
+            topn_amount:  { label: '仅前N金额', kind: 'ranking', fixed: false, sortField: 'amount',
+                            selectId: 'stock-topn-amount',
+                            isActive: () => { const el = document.getElementById('stock-topn-amount'); return !!(el && parseInt(el.value) > 0); },
+                            apply: (d, mode) => applyToggleableFilter(d, mode, 'stock-topn-amount', 'amount') },
             change_range: { label: '涨跌幅区间', kind: 'predicate', fixed: false,
                             minId: 'stock-change-min', maxId: 'stock-change-max',
                             isActive: () => { 
@@ -4743,10 +4749,11 @@
                 type: 'select',
                 selectId: 'bond-topn-amount',
                 options: [
-                    { value: '0', label: '不限' },
+                    { value: '0', label: '不限', default: true },
+                    { value: '5', label: '5' },
                     { value: '10', label: '10' },
                     { value: '20', label: '20' },
-                    { value: '35', label: '35', default: true },
+                    { value: '30', label: '30' },
                     { value: '50', label: '50' },
                 ],
                 onChange: 'onBondSelectChange()',
@@ -4807,7 +4814,7 @@
                 } else if (f.type === 'select') {
                     // 优先级：已渲染的DOM值 > 持久化值 > 默认
                     const liveEl = document.getElementById(f.selectId);
-                    const dflt = (f.selectId === 'bond-topn-amount') ? '35' : '0';
+                    const dflt = (f.selectId === 'bond-topn-amount') ? '30' : '0';
                     const persisted = getPersistedValue(f.selectId);
                     const curVal = liveEl ? liveEl.value : (persisted !== undefined ? persisted : dflt);
                     html += `<label>${f.label}</label>`;
@@ -4878,7 +4885,7 @@
         }
 
         // 跟踪金额筛选当前值（面板渲染用）
-        let _bondTopNAmountVal = '35';
+        let _bondTopNAmountVal = '30';
 
         // 债券绿名单过滤状态
         let _bondGreenFilterEnabled = false;
@@ -6147,6 +6154,21 @@
                     { value: '30', label: '30' },
                 ],
                 onChange: 'onStockTopNCountChange()',
+            },
+            {
+                key: 'topn_amount',
+                label: '仅前N金额',
+                type: 'select',
+                selectId: 'stock-topn-amount',
+                options: [
+                    { value: '0', label: '不限', default: true },
+                    { value: '5', label: '5' },
+                    { value: '10', label: '10' },
+                    { value: '20', label: '20' },
+                    { value: '30', label: '30' },
+                    { value: '50', label: '50' },
+                ],
+                onChange: 'onStockSelectChange()',
             },
             {
                 key: 'change_range',
