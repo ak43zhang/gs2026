@@ -5235,9 +5235,17 @@
                     }
                 } else if (st.state === 'red') {
                     dotClass = 'anchor-dot-red';
-                    floatPnl = '';  // 【红点】卖点已触发，不再显示浮盈亏
+                    // 【红点】卖点已触发，仍显示浮盈亏 = 当前涨幅 - 买点涨幅
                     const sig = item ? checkBondSellSignal(item, st.anchor, allData) : { reasons: [] };
-                    title = `卖点触发：${sig.reasons.join('；') || '(条件已变化)'}｜点击解除`;
+                    if (item) {
+                        const pnl = (parseFloat(item.change_pct) || 0) - (parseFloat(st.anchor.change_pct) || 0);
+                        const pcls = pnl > 0 ? 'change-pct-up' : (pnl < 0 ? 'change-pct-down' : '');
+                        const ptxt = (pnl > 0 ? '+' : '') + pnl.toFixed(2) + '%';
+                        floatPnl = `<span class="anchor-pnl ${pcls}">${ptxt}</span>`;
+                        title = `卖点触发：${sig.reasons.join('；') || '(条件已变化)'}｜浮盈亏${ptxt}｜点击解除`;
+                    } else {
+                        title = `卖点触发：${sig.reasons.join('；') || '(条件已变化)'}｜点击解除`;
+                    }
                 }
             }
             const escCode = String(code).replace(/'/g, "\\'");
