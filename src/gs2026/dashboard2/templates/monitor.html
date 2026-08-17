@@ -4015,6 +4015,7 @@
                 { id: 'stock-min1-change-max', type: 'value' },
                 { id: 'stock-min1-change-kind', type: 'select' },
                 { id: 'stock-stop-duration-lt', type: 'value' },
+                { id: 'stock-net-ratio-gt', type: 'value' },
             ],
             bond: [
                 { id: 'bond-market-tick-diff-filter', type: 'checkbox' },  // 【新增】大盘条件
@@ -4109,6 +4110,7 @@
                     min1_amount_topn_mode: kindOverride['stock:min1_amount_topn'] || 'ranking',  // 【修复】修正键名
                     stop_duration_lt: parseInt(state['stock-stop-duration-lt']) || 0,
                     stop_duration_lt_mode: kindOverride['stock:stop_duration_lt'] || 'ranking',  // 【修复】修正键名
+                    net_ratio_gt: parseFloat(state['stock-net-ratio-gt']) || 0,  // 【新增】主力净额/峰值净额 比值大于N
                 };
                 
                 // 股票涨跌幅区间
@@ -4408,6 +4410,10 @@
                             inputId: 'stock-stop-duration-lt',
                             isActive: () => { const el = document.getElementById('stock-stop-duration-lt'); return !!(el && parseInt(el.value) > 0); },
                             apply: (d, mode) => filterByStopDurationLt(d, mode, 'stock-stop-duration-lt') },
+            net_ratio_gt: { label: '主力净额/峰值净额大于', kind: 'predicate', fixed: false,
+                            inputId: 'stock-net-ratio-gt',
+                            isActive: () => { const el = document.getElementById('stock-net-ratio-gt'); return !!(el && parseFloat(el.value) > 0); },
+                            apply: (d, mode) => filterByNetRatioGt(d, 'stock-net-ratio-gt') },
         };
 
         // ==================== 股票×债券交集 ====================
@@ -6086,6 +6092,21 @@
             });
         }
 
+        // 【新增】主力净额/峰值净额 比值大于N（预设：peak<=0 或缺失视为不满足，排除）
+        function filterByNetRatioGt(data, inputId) {
+            const el = document.getElementById(inputId);
+            const n = el ? (parseFloat(el.value) || 0) : 0;
+            if (n <= 0) return data;
+            return data.filter(it => {
+                const net = it.main_net_amount;
+                const peak = it.max_cumulative_main_net;
+                // 分子/分母缺失或分母<=0 → 排除（无法计算比值）
+                if (net === null || net === undefined || net === '') return false;
+                if (peak === null || peak === undefined || peak === '' || parseFloat(peak) <= 0) return false;
+                return (parseFloat(net) / parseFloat(peak)) > n;
+            });
+        }
+
         // 【新增】区间范围过滤（支持 min~max 双边界）
         function filterByRange(data, minId, maxId, field) {
             const minEl = document.getElementById(minId);
@@ -6215,6 +6236,14 @@
                 type: 'number',
                 inputId: 'stock-stop-duration-lt',
                 inputMin: 0, inputStep: 1, inputDefault: 0,
+                onChange: 'onStockSelectChange()',
+            },
+            {
+                key: 'net_ratio_gt',
+                label: '主力净额/峰值净额 大于',
+                type: 'number',
+                inputId: 'stock-net-ratio-gt',
+                inputMin: 0, inputStep: 0.1, inputDefault: 0,
                 onChange: 'onStockSelectChange()',
             },
             {

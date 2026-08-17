@@ -499,3 +499,40 @@ class StopDurationLtFilter(Filter):
         else:
             codes = self._filter(data)
         return [item for item in data if item['code'] in codes]
+
+
+class NetRatioGtFilter(PredicateFilter):
+    """主力净额/峰值净额 比值大于阈值过滤器（股票）
+
+    保留 main_net_amount / max_cumulative_main_net > threshold 的项。
+    threshold<=0 时不激活。
+    业务：当前主力净额达到历史累计峰值净额的 N 倍（如 0.8 = 80%）。
+
+    边界处理（视为不满足，排除）：
+    - main_net_amount 缺失/为空
+    - max_cumulative_main_net 缺失/为空/<=0（除零防护）
+    """
+
+    def __init__(self, threshold: float = 0.0):
+        self.threshold = threshold
+
+    def is_active(self) -> bool:
+        return self.threshold is not None and self.threshold > 0
+
+    def apply(self, data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        if not self.is_active():
+            return data
+        result = []
+        for item in data:
+            net = item.get('main_net_amount')
+            peak = item.get('max_cumulative_main_net')
+            if net is None or net == '':
+                continue
+            if peak is None or peak == '':
+                continue
+            peak_f = _to_float(peak)
+            if peak_f <= 0:
+                continue
+            if (_to_float(net) / peak_f) > self.threshold:
+                result.append(item)
+        return result

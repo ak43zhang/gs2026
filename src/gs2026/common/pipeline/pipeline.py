@@ -22,6 +22,7 @@ from .filters import (
     ChangeRangeFilter,          # 【新增】涨跌幅区间
     Min1ChangeRangeFilter,      # 【新增】1分钟涨幅区间
     StopDurationLtFilter,       # 【新增】停攻时长小于
+    NetRatioGtFilter,           # 【新增】主力净额/峰值净额 比值大于
 )
 
 
@@ -174,6 +175,11 @@ class UnifiedPipeline:
             filters.append(StopDurationLtFilter(
                 self.config.stock_stop_duration_lt,
                 self.config.stock_stop_duration_lt_mode))
+        
+        # 【新增】主力净额/峰值净额 比值大于N
+        if self.config.stock_net_ratio_gt > 0:
+            filters.append(NetRatioGtFilter(
+                self.config.stock_net_ratio_gt))
         
         return filters
     

@@ -99,7 +99,9 @@ function getStockConfig() {
         stock_min1_amount_topn_mode: (document.getElementById('stockMin1AmountTopNMode') || {}).value || 'ranking',
         // 【新增】停攻时长
         stock_stop_duration_lt: parseInt(document.getElementById('stockStopDurationLt')?.value) || 0,
-        stock_stop_duration_lt_mode: (document.getElementById('stockStopDurationLtMode') || {}).value || 'ranking'
+        stock_stop_duration_lt_mode: (document.getElementById('stockStopDurationLtMode') || {}).value || 'ranking',
+        // 【新增】主力净额/峰值净额 比值大于N
+        stock_net_ratio_gt: parseFloat(document.getElementById('stockNetRatioGt')?.value) || 0
     };
 }
 
@@ -957,6 +959,7 @@ async function syncMonitorConditions() {
                 'min1_amount_topn_mode': { id: 'stockMin1AmountTopNMode', type: 'select' },
                 'stop_duration_lt': { id: 'stockStopDurationLt', type: 'number' },
                 'stop_duration_lt_mode': { id: 'stockStopDurationLtMode', type: 'select' },
+                'net_ratio_gt': { id: 'stockNetRatioGt', type: 'number' },
             };
             
             for (const [key, config] of Object.entries(stockMap)) {

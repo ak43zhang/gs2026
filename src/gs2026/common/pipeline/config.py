@@ -60,6 +60,9 @@ class FilterConfig:
     stock_stop_duration_lt: int = 0            # 停攻时长小于N秒，0=不启用
     stock_stop_duration_lt_mode: str = 'ranking'
 
+    # 【新增】股票 主力净额/峰值净额 比值大于N（0=不启用）
+    stock_net_ratio_gt: float = 0.0            # main_net_amount / max_cumulative_main_net > N
+
     # ===== 债券过滤配置 =====
     bond_industry: Optional[str] = None        # 行业联动
     bond_green_list: bool = False              # 隐藏绿名单
@@ -191,6 +194,8 @@ class FilterConfig:
             # 【新增】股票停攻时长条件
             stock_stop_duration_lt=_int('stock_stop_duration_lt', 'stop_duration_lt'),
             stock_stop_duration_lt_mode=_mode('stock_stop_duration_lt_mode', 'stop_duration_lt_mode'),
+            # 【新增】股票 主力净额/峰值净额 比值大于N
+            stock_net_ratio_gt=_float('stock_net_ratio_gt', 'net_ratio_gt', default=0.0),
             # 债券
             bond_industry=_str('bond_industry'),
             bond_green_list=_bool('bond_green_list', 'green_list'),
@@ -276,6 +281,8 @@ class FilterConfig:
             # 【新增】股票停攻时长条件
             'stock_stop_duration_lt': self.stock_stop_duration_lt,
             'stock_stop_duration_lt_mode': self.stock_stop_duration_lt_mode,
+            # 【新增】股票 主力净额/峰值净额 比值大于N
+            'stock_net_ratio_gt': self.stock_net_ratio_gt,
             'bond_industry': self.bond_industry,
             'bond_green_list': self.bond_green_list,
             'bond_topn_sectors': self.bond_topn_sectors,
@@ -336,6 +343,8 @@ class FilterConfig:
             self.stock_min1_change_max is not None,
             # 【新增】停攻时长
             self.stock_stop_duration_lt > 0,
+            # 【新增】主力净额/峰值净额 比值大于N
+            self.stock_net_ratio_gt > 0,
             # 【新增】大盘JSON指标条件（五个指标）
             self.stock_mkt_slope_2m_min is not None,
             self.stock_mkt_slope_2m_max is not None,

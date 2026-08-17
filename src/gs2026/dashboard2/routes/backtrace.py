@@ -135,6 +135,8 @@ def _assemble_stock(code, cnt, name, wc_map, sssj_slice, mapping_all, green_set,
         'industry_name': m.get('industry_name', '-') if m else '-',
         'change_pct': change_pct if change_pct is not None else '-',
         'main_net_amount': s.get('main_net_amount', 0) or 0,
+        # 【新增】峰值净额（供 主力净额/峰值净额 比值过滤使用）
+        'max_cumulative_main_net': s.get('max_cumulative_main_net', 0) or 0,
         # 【新增】1分钟字段（与债券保持一致）
         'min1_change_pct': float(s.get('min1_change_pct', 0) or 0),
         'min1_amount': float(s.get('min1_amount', 0) or 0),
