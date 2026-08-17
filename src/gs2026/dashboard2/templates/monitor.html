@@ -4468,47 +4468,8 @@
             }
             const { stockResult, bondResult } = applyIntersection(stockFiltered, bondFiltered);
             renderRanking('stock-ranking', stockResult);
-            // 【买卖点】交集模式债券也要处理锚定行置顶（从全量数据分离）
-            const anchors = loadBuyAnchors();
-            const anchorCodes = Object.keys(anchors.bond || {});
-            const anchorItems = [];
-            // 从全量数据中找锚定行（确保不被过滤条件过滤掉）
-            anchorCodes.forEach(code => {
-                const item = bondRaw.find(x => (x.code || x.bond_code) === code);
-                if (item) {
-                    anchorItems.push(item);  // 用全量实时数据
-                }
-            });
-            // 普通行 = 交集结果中排除锚定行
-            const normalItems = bondResult.filter(item => {
-                const code = item.code || item.bond_code;
-                return !anchors.bond[code];  // 只保留非锚定行
-            });
-            // 【买卖点】仅实时模式执行卖点判断和状态变更
-            if (_isLive) {
-                anchorItems.forEach(item => {
-                    const code = item.code || item.bond_code;
-                    const st = anchors.bond[code];
-                    if (st && st.state === 'green') {
-                        const sig = checkBondSellSignal(item, st.anchor, bondRaw);
-                        if (sig.triggered) {
-                            st.state = 'red';
-                            saveBuyAnchors(anchors);
-                            appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
-                            playSellAlert(); // 【★卖点声音】后触发覆盖先触发
-                        }
-                    }
-                });
-            }
-            anchorItems.sort((a, b) => {
-                const sa = anchors.bond[a.code || a.bond_code].state;
-                const sb = anchors.bond[b.code || b.bond_code].state;
-                if (sa !== sb) return sa === 'red' ? -1 : 1;
-                const ta = anchors.bond[a.code || a.bond_code].anchorTime || '';
-                const tb = anchors.bond[b.code || b.bond_code].anchorTime || '';
-                return tb.localeCompare(ta);
-            });
-            renderRanking('bond-ranking', [...anchorItems, ...normalItems]);
+            // 【买卖点】交集模式债券也要处理锚定行置顶（使用统一函数）
+            renderRanking('bond-ranking', pinBondAnchors(bondResult, bondRaw));
             updateStockFilterBadge();
             updateBondFilterBadge();
             // 交集"出现新成员"→ 播放"中啦"音效（仅交集模式开启时检测，见 SoundFX）
@@ -5851,77 +5812,13 @@
             window._bondRankRawData = [...rawData];
             // 【显示全部】跳过所有过滤（含交集），直接渲染全量（锚定行置顶）
             if (_showAllMode) {
-                // 【买卖点】显示全部模式也要处理锚定行置顶
-                const anchors = loadBuyAnchors();
-                const anchorItems = [], normalItems = [];
-                rawData.forEach(item => {
-                    const code = item.code || item.bond_code;
-                    if (anchors.bond[code]) anchorItems.push(item);
-                    else normalItems.push(item);
-                });
-                // 【买卖点】仅实时模式执行卖点判断和状态变更
-                if (_isLive) {
-                    anchorItems.forEach(item => {
-                        const code = item.code || item.bond_code;
-                        const st = anchors.bond[code];
-                        if (st && st.state === 'green') {
-                            const sig = checkBondSellSignal(item, st.anchor, rawData);
-                            if (sig.triggered) {
-                                st.state = 'red';
-                                saveBuyAnchors(anchors);
-                                appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
-                                playSellAlert(); // 【★卖点声音】后触发覆盖先触发
-                            }
-                        }
-                    });
-                }
-                anchorItems.sort((a, b) => {
-                    const sa = anchors.bond[a.code || a.bond_code].state;
-                    const sb = anchors.bond[b.code || b.bond_code].state;
-                    if (sa !== sb) return sa === 'red' ? -1 : 1;
-                    const ta = anchors.bond[a.code || a.bond_code].anchorTime || '';
-                    const tb = anchors.bond[b.code || b.bond_code].anchorTime || '';
-                    return tb.localeCompare(ta);
-                });
-                renderRanking('bond-ranking', [...anchorItems, ...normalItems]);
+                renderRanking('bond-ranking', pinBondAnchors(rawData, rawData));
                 updateBondFilterBadge();
                 return;
             }
             // 【债模式】债券榜展示全部数据（锚定行置顶）
             if (_showBondOnlyMode) {
-                // 【买卖点】债模式也要处理锚定行置顶
-                const anchors = loadBuyAnchors();
-                const anchorItems = [], normalItems = [];
-                rawData.forEach(item => {
-                    const code = item.code || item.bond_code;
-                    if (anchors.bond[code]) anchorItems.push(item);
-                    else normalItems.push(item);
-                });
-                // 【买卖点】仅实时模式执行卖点判断和状态变更
-                if (_isLive) {
-                    anchorItems.forEach(item => {
-                        const code = item.code || item.bond_code;
-                        const st = anchors.bond[code];
-                        if (st && st.state === 'green') {
-                            const sig = checkBondSellSignal(item, st.anchor, rawData);
-                            if (sig.triggered) {
-                                st.state = 'red';
-                                saveBuyAnchors(anchors);
-                                appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
-                                playSellAlert(); // 【★卖点声音】后触发覆盖先触发
-                            }
-                        }
-                    });
-                }
-                anchorItems.sort((a, b) => {
-                    const sa = anchors.bond[a.code || a.bond_code].state;
-                    const sb = anchors.bond[b.code || b.bond_code].state;
-                    if (sa !== sb) return sa === 'red' ? -1 : 1;
-                    const ta = anchors.bond[a.code || a.bond_code].anchorTime || '';
-                    const tb = anchors.bond[b.code || b.bond_code].anchorTime || '';
-                    return tb.localeCompare(ta);
-                });
-                renderRanking('bond-ranking', [...anchorItems, ...normalItems]);
+                renderRanking('bond-ranking', pinBondAnchors(rawData, rawData));
                 updateBondFilterBadge();
                 return;
             }
@@ -5937,50 +5834,8 @@
             }
             
             const filtered = runPipeline(BOND_PIPELINE, afterMarketFilter);
-            // 【买卖点】处理锚定行：从全量数据分离 + 算卖点 + 置顶免过滤
-            const anchors = loadBuyAnchors();
-            const anchorCodes = Object.keys(anchors.bond || {});
-            const anchorItems = [];
-            // 从全量数据中找锚定行（确保不被过滤条件过滤掉）
-            anchorCodes.forEach(code => {
-                const item = rawData.find(x => (x.code || x.bond_code) === code);
-                if (item) {
-                    anchorItems.push(item);  // 用全量实时数据
-                }
-            });
-            // 普通行 = 过滤后的数据（排除锚定行，避免重复）
-            const normalItems = filtered.filter(item => {
-                const code = item.code || item.bond_code;
-                return !anchors.bond[code];  // 只保留非锚定行
-            });
-            // 【买卖点】仅实时模式执行卖点判断和状态变更
-            if (_isLive) {
-                anchorItems.forEach(item => {
-                    const code = item.code || item.bond_code;
-                    const st = anchors.bond[code];
-                    if (st && st.state === 'green') {
-                        const sig = checkBondSellSignal(item, st.anchor, rawData);
-                        if (sig.triggered) {
-                            st.state = 'red';
-                            saveBuyAnchors(anchors);
-                            appendSellLog(code, item.name, 'sell', item, sig.reasons.join('；'));
-                            playSellAlert(); // 【★卖点声音】后触发覆盖先触发
-                        }
-                    }
-                });
-            }
-            // 置顶排序：红在前、绿在后；同色按锚定时间倒序
-            anchorItems.sort((a, b) => {
-                const sa = anchors.bond[a.code || a.bond_code].state;
-                const sb = anchors.bond[b.code || b.bond_code].state;
-                if (sa !== sb) return sa === 'red' ? -1 : 1;
-                const ta = anchors.bond[a.code || a.bond_code].anchorTime || '';
-                const tb = anchors.bond[b.code || b.bond_code].anchorTime || '';
-                return tb.localeCompare(ta);  // 时间倒序
-            });
-            // 合并：锚定行置顶 + 普通行
-            const finalData = [...anchorItems, ...normalItems];
-            renderRanking('bond-ranking', finalData);
+            // 【买卖点】使用统一函数处理锚定行置顶免过滤
+            renderRanking('bond-ranking', pinBondAnchors(filtered, rawData));
             updateBondFilterBadge();
         }
 
@@ -9911,7 +9766,8 @@
                 _rankRawData['bond-ranking'] = bondData;
 
                 renderRanking('stock-ranking', stockData);
-                renderRanking('bond-ranking', bondData);
+                // 【买卖点】v1 模式切换也要处理锚定行置顶
+                renderRanking('bond-ranking', pinBondAnchors(bondData, bondData));
 
                 updateButtonUI(mode);
                 updateIntersectionUI(_appState.intersection);
