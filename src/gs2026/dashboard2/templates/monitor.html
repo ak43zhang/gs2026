@@ -4197,6 +4197,12 @@
                 bondFilters.bond_topn_industry_pct = bondFilters.bond_topn_sectors_pct || 0;
                 bondFilters.bond_topn_industry_pct_mode = bondFilters.bond_topn_sectors_pct_mode || 'ranking';
                 
+                // 【关键修复】股票字段名映射：回溯页使用 stock_topn_industry，而 PIPELINE 中是 topn_sectors
+                stockFilters.stock_topn_industry = stockFilters.stock_topn_sectors || 0;
+                stockFilters.stock_topn_industry_mode = stockFilters.stock_topn_sectors_mode || 'ranking';
+                stockFilters.stock_topn_industry_pct = stockFilters.stock_topn_sectors_pct || 0;
+                stockFilters.stock_topn_industry_pct_mode = stockFilters.stock_topn_sectors_pct_mode || 'ranking';
+                
                 // 保存到 localStorage
                 const dataToSave = {
                     stock: stockFilters,
