@@ -960,7 +960,9 @@ async function syncMonitorConditions() {
                 'stop_duration_lt': { id: 'stockStopDurationLt', type: 'number' },
                 'stop_duration_lt_mode': { id: 'stockStopDurationLtMode', type: 'select' },
                 'net_ratio_gt': { id: 'stockNetRatioGt', type: 'number' },
-                // 【修复】区间条件的 mode 字段由专门的区间条件处理代码处理，不在 stockMap 中
+                // 【修复】添加区间条件的 mode 字段，确保即使不设置min/max也能同步mode
+                'change_range_mode': { id: 'stockChangeRangeMode', type: 'select' },
+                'min1_change_range_mode': { id: 'stockMin1ChangeRangeMode', type: 'select' },
             };
             
             for (const [key, config] of Object.entries(stockMap)) {
@@ -1036,7 +1038,7 @@ async function syncMonitorConditions() {
                 'market_tick_diff_filter': { id: 'bondMarketTickDiffFilter', type: 'checkbox' },
                 'green_list': { id: 'bondGreenFilter', type: 'checkbox' },
                 'bond_topn_industry': { id: 'bondTopNIndustry', type: 'select' },
-                'bond_topn_industry_mode': { id: 'bondTopNIndustryMode', type: 'select' },  // 【修复】添加回来
+                'bond_topn_industry_mode': { id: 'bondTopNIndustryMode', type: 'select' },
                 'bond_topn_industry_pct': { id: 'bondTopNIndustryPct', type: 'select' },
                 'bond_topn_industry_pct_mode': { id: 'bondTopNIndustryPctMode', type: 'select' },
                 'bond_topn_amount': { id: 'bondTopNAmount', type: 'select' },
@@ -1049,7 +1051,9 @@ async function syncMonitorConditions() {
                 'bond_min1_amount_topn_mode': { id: 'bondMin1AmountTopNMode', type: 'select' },
                 'bond_stop_duration_lt': { id: 'bondStopDurationLt', type: 'number' },
                 'bond_stop_duration_lt_mode': { id: 'bondStopDurationLtMode', type: 'select' },
-                // 【修复】区间条件的 mode 字段由专门的区间条件处理代码处理，不在 bondMap 中
+                // 【修复】添加区间条件的 mode 字段，确保即使不设置min/max也能同步mode
+                'bond_change_range_mode': { id: 'bondChangeRangeMode', type: 'select' },
+                'bond_min1_change_range_mode': { id: 'bondMin1ChangeRangeMode', type: 'select' },
             };
             
             for (const [key, config] of Object.entries(bondMap)) {
