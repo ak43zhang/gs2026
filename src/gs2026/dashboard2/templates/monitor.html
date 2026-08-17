@@ -4160,13 +4160,13 @@
                     bond_market_tick_diff_filter: getBool(state['bond-market-tick-diff-filter']),
                     bond_green_list: getBool(state['bond-green-filter']),
                     
-                    // 仅行业次数前N
+                    // 仅行业次数前N - BOND_PIPELINE中fixed: true, kind: 'predicate'
                     bond_topn_industry: getIntOrZero(state['bond-topn-industry']),
-                    bond_topn_industry_mode: getKind('bond:topn_sectors', 'ranking'),
+                    bond_topn_industry_mode: getKind('bond:topn_sectors', 'predicate'),
                     
-                    // 仅行业涨幅前N
+                    // 仅行业涨幅前N - BOND_PIPELINE中fixed: true, kind: 'predicate'
                     bond_topn_industry_pct: getIntOrZero(state['bond-topn-industry-pct']),
-                    bond_topn_industry_pct_mode: getKind('bond:topn_sectors_pct', 'ranking'),
+                    bond_topn_industry_pct_mode: getKind('bond:topn_sectors_pct', 'predicate'),
                     
                     // 仅前N金额
                     bond_topn_amount: getIntOrZero(state['bond-topn-amount']),
