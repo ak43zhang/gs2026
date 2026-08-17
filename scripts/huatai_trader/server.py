@@ -84,7 +84,29 @@ class TradeServer:
 
         # 创建Flask应用
         self.app = Flask(__name__)
+        self._setup_cors()
         self._register_routes()
+
+    def _setup_cors(self):
+        """启用 CORS：允许监控页面(localhost:8080)跨域调用本服务(127.0.0.1:8081)。
+
+        无需 flask-cors 依赖，手动注入响应头 + 处理 OPTIONS 预检请求。
+        """
+
+        @self.app.after_request
+        def _add_cors_headers(resp):
+            resp.headers['Access-Control-Allow-Origin'] = '*'
+            resp.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
+            resp.headers['Access-Control-Allow-Headers'] = 'Content-Type'
+            resp.headers['Access-Control-Max-Age'] = '86400'
+            return resp
+
+        @self.app.route('/api/prepare_buy', methods=['OPTIONS'])
+        @self.app.route('/api/prepare_sell', methods=['OPTIONS'])
+        @self.app.route('/api/connect', methods=['OPTIONS'])
+        def _cors_preflight():
+            # 预检请求：返回空 200，CORS 头由 after_request 统一注入
+            return ('', 200)
 
     def _register_routes(self):
         """注册API路由"""

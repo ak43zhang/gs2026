@@ -5235,6 +5235,7 @@
                     }
                 } else if (st.state === 'red') {
                     dotClass = 'anchor-dot-red';
+                    floatPnl = '';  // 【红点】卖点已触发，不再显示浮盈亏
                     const sig = item ? checkBondSellSignal(item, st.anchor, allData) : { reasons: [] };
                     title = `卖点触发：${sig.reasons.join('；') || '(条件已变化)'}｜点击解除`;
                 }
