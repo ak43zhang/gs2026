@@ -77,6 +77,10 @@ class BondIndustryCache:
         # 强制更新模式（默认）：删除旧缓存，重新生成
         if self.redis.exists(mapping_key):
             logger.info("强制更新债券行业缓存（删除旧数据）")
+            try:
+                self.redis.delete(mapping_key)
+            except Exception as e:
+                logger.warning(f"删除旧缓存失败: {e}")
         
         try:
             # 直接从数据库查询，不过滤价格（方案二）
@@ -122,11 +126,35 @@ class BondIndustryCache:
             """)
             
             with engine.connect() as conn:
+                # 先检查表是否存在
+                try:
+                    show_tables = conn.execute(text("SHOW TABLES LIKE 'data_bond_ths'"))
+                    if not show_tables.fetchone():
+                        logger.error("表 data_bond_ths 不存在!")
+                        return {
+                            "success": False,
+                            "message": "表 data_bond_ths 不存在",
+                            "date": today,
+                            "count": 0
+                        }
+                    logger.info("表 data_bond_ths 存在")
+                except Exception as e:
+                    logger.warning(f"检查表存在性失败: {e}")
+                
                 # 先检查表中的总记录数
                 try:
                     count_result = conn.execute(text("SELECT COUNT(*) as total FROM data_bond_ths"))
                     total_count = count_result.fetchone()[0]
                     logger.info(f"data_bond_ths 表总记录数: {total_count}")
+                    
+                    if total_count == 0:
+                        logger.error("data_bond_ths 表为空!")
+                        return {
+                            "success": False,
+                            "message": "data_bond_ths 表为空",
+                            "date": today,
+                            "count": 0
+                        }
                     
                     # 检查今天的日期条件
                     today_count_result = conn.execute(
@@ -135,8 +163,22 @@ class BondIndustryCache:
                     )
                     today_count = today_count_result.fetchone()[0]
                     logger.info(f"data_bond_ths 表符合日期条件的记录数: {today_count} (today={today})")
+                    
+                    if today_count == 0:
+                        # 检查日期范围
+                        date_range_result = conn.execute(text("SELECT MIN(`上市日期`) as min_date, MAX(`上市日期`) as max_date FROM data_bond_ths WHERE `上市日期` IS NOT NULL"))
+                        date_range = date_range_result.fetchone()
+                        logger.warning(f"日期范围: {date_range[0]} ~ {date_range[1]}, today={today}")
                 except Exception as e:
                     logger.warning(f"统计查询失败: {e}")
+                
+                # 检查行业成分表
+                try:
+                    industry_count_result = conn.execute(text("SELECT COUNT(*) as total FROM data_industry_code_component_ths"))
+                    industry_count = industry_count_result.fetchone()[0]
+                    logger.info(f"data_industry_code_component_ths 表总记录数: {industry_count}")
+                except Exception as e:
+                    logger.warning(f"行业成分表查询失败: {e}")
                 
                 df = pd.read_sql(sql, conn, params={'today': today})
                 logger.info(f"SQL查询返回 {len(df)} 条记录")
