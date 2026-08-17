@@ -219,6 +219,10 @@
                             <label class="filter-label">主力净额/峰值净额 大于</label>
                             <input type="number" id="stockNetRatioGt" class="form-select"
                                    value="" min="0" step="0.1" placeholder="0=不限，如0.8">
+                            <select id="stockNetRatioGtMode" class="form-select" style="margin-top: 5px;">
+                                <option value="predicate">谓词</option>
+                                <option value="ranking">排名</option>
+                            </select>
                         </div>
                         
                         <!-- 股票单独条件 -->

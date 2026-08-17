@@ -938,83 +938,109 @@ async function syncMonitorConditions() {
         console.log('[syncMonitorConditions] 从 monitor 读取的 filters:', filters);
         
         // 统一的字段映射表：监控页字段名 -> 回溯页元素ID
+        // 【统一前缀】股票：stock_ 前缀，债券：bond_ 前缀
         const fieldMappings = {
             stock: {
-                // 基础条件
-                'market_tick_diff_filter': 'stockMarketTickDiffFilter',
-                'bond_mode': 'stockBondFilter',
+                // 基础开关
+                stock_market_tick_diff_filter: 'stockMarketTickDiffFilter',
+                stock_bond_mode: 'stockBondFilter',
                 
-                // 前N条件（值 + mode）
-                'topn_industry': 'stockTopNIndustry',
-                'topn_industry_mode': 'stockTopNIndustryMode',
-                'topn_industry_pct': 'stockTopNIndustryPct',
-                'topn_industry_pct_mode': 'stockTopNIndustryPctMode',
-                'topn_window': 'stockTopNWindow',
-                'topn_window_mode': 'stockTopNWindowMode',
-                'topn_count': 'stockTopNCount',
-                'topn_count_mode': 'stockTopNCountMode',
-                'topn_amount': 'stockTopNAmount',
-                'topn_amount_mode': 'stockTopNAmountMode',
-                'min1_amount_topn': 'stockMin1AmountTopN',
-                'min1_amount_topn_mode': 'stockMin1AmountTopNMode',
+                // 仅行业次数前N
+                stock_topn_industry: 'stockTopNIndustry',
+                stock_topn_industry_mode: 'stockTopNIndustryMode',
+                
+                // 仅行业涨幅前N
+                stock_topn_industry_pct: 'stockTopNIndustryPct',
+                stock_topn_industry_pct_mode: 'stockTopNIndustryPctMode',
+                
+                // 仅前N区间次数
+                stock_topn_window: 'stockTopNWindow',
+                stock_topn_window_mode: 'stockTopNWindowMode',
+                
+                // 仅前N次数
+                stock_topn_count: 'stockTopNCount',
+                stock_topn_count_mode: 'stockTopNCountMode',
+                
+                // 仅前N金额
+                stock_topn_amount: 'stockTopNAmount',
+                stock_topn_amount_mode: 'stockTopNAmountMode',
+                
+                // 仅1分钟金额前N
+                stock_min1_amount_topn: 'stockMin1AmountTopN',
+                stock_min1_amount_topn_mode: 'stockMin1AmountTopNMode',
                 
                 // 停攻时长
-                'stop_duration_lt': 'stockStopDurationLt',
-                'stop_duration_lt_mode': 'stockStopDurationLtMode',
+                stock_stop_duration_lt: 'stockStopDurationLt',
+                stock_stop_duration_lt_mode: 'stockStopDurationLtMode',
                 
-                // 主力净额比值
-                'net_ratio_gt': 'stockNetRatioGt',
+                // 主力净额/峰值净额
+                stock_net_ratio_gt: 'stockNetRatioGt',
+                stock_net_ratio_gt_mode: 'stockNetRatioGtMode',
                 
-                // 区间条件（完全平铺）
-                'change_range_min': 'stockChangeMin',
-                'change_range_max': 'stockChangeMax',
-                'change_range_mode': 'stockChangeRangeMode',
-                'min1_change_range_min': 'stockMin1ChangeMin',
-                'min1_change_range_max': 'stockMin1ChangeMax',
-                'min1_change_range_mode': 'stockMin1ChangeRangeMode',
+                // 涨跌幅区间
+                stock_change_range_min: 'stockChangeMin',
+                stock_change_range_max: 'stockChangeMax',
+                stock_change_range_mode: 'stockChangeRangeMode',
+                
+                // 1分钟涨幅区间
+                stock_min1_change_range_min: 'stockMin1ChangeMin',
+                stock_min1_change_range_max: 'stockMin1ChangeMax',
+                stock_min1_change_range_mode: 'stockMin1ChangeRangeMode',
             },
             bond: {
-                // 基础条件
-                'market_tick_diff_filter': 'bondMarketTickDiffFilter',
-                'green_list': 'bondGreenFilter',
+                // 基础开关
+                bond_market_tick_diff_filter: 'bondMarketTickDiffFilter',
+                bond_green_list: 'bondGreenFilter',
                 
-                // 前N条件（值 + mode）
-                'bond_topn_industry': 'bondTopNIndustry',
-                'bond_topn_industry_mode': 'bondTopNIndustryMode',
-                'bond_topn_industry_pct': 'bondTopNIndustryPct',
-                'bond_topn_industry_pct_mode': 'bondTopNIndustryPctMode',
-                'bond_topn_amount': 'bondTopNAmount',
-                'bond_topn_amount_mode': 'bondTopNAmountMode',
-                'bond_topn_window': 'bondTopNWindow',
-                'bond_topn_window_mode': 'bondTopNWindowMode',
-                'bond_topn_count': 'bondTopNCount',
-                'bond_topn_count_mode': 'bondTopNCountMode',
-                'bond_min1_amount_topn': 'bondMin1AmountTopN',
-                'bond_min1_amount_topn_mode': 'bondMin1AmountTopNMode',
+                // 仅行业次数前N
+                bond_topn_industry: 'bondTopNIndustry',
+                bond_topn_industry_mode: 'bondTopNIndustryMode',
+                
+                // 仅行业涨幅前N
+                bond_topn_industry_pct: 'bondTopNIndustryPct',
+                bond_topn_industry_pct_mode: 'bondTopNIndustryPctMode',
+                
+                // 仅前N金额
+                bond_topn_amount: 'bondTopNAmount',
+                bond_topn_amount_mode: 'bondTopNAmountMode',
+                
+                // 仅前N区间次数
+                bond_topn_window: 'bondTopNWindow',
+                bond_topn_window_mode: 'bondTopNWindowMode',
+                
+                // 仅前N次数
+                bond_topn_count: 'bondTopNCount',
+                bond_topn_count_mode: 'bondTopNCountMode',
+                
+                // 仅1分钟金额前N
+                bond_min1_amount_topn: 'bondMin1AmountTopN',
+                bond_min1_amount_topn_mode: 'bondMin1AmountTopNMode',
                 
                 // 停攻时长
-                'bond_stop_duration_lt': 'bondStopDurationLt',
-                'bond_stop_duration_lt_mode': 'bondStopDurationLtMode',
+                bond_stop_duration_lt: 'bondStopDurationLt',
+                bond_stop_duration_lt_mode: 'bondStopDurationLtMode',
                 
-                // 区间条件（完全平铺）
-                'bond_change_range_min': 'bondChangeMin',
-                'bond_change_range_max': 'bondChangeMax',
-                'bond_change_range_mode': 'bondChangeRangeMode',
-                'bond_min1_change_range_min': 'bondMin1ChangeMin',
-                'bond_min1_change_range_max': 'bondMin1ChangeMax',
-                'bond_min1_change_range_mode': 'bondMin1ChangeRangeMode',
+                // 涨跌幅区间
+                bond_change_range_min: 'bondChangeMin',
+                bond_change_range_max: 'bondChangeMax',
+                bond_change_range_mode: 'bondChangeRangeMode',
+                
+                // 1分钟涨幅区间
+                bond_min1_change_range_min: 'bondMin1ChangeMin',
+                bond_min1_change_range_max: 'bondMin1ChangeMax',
+                bond_min1_change_range_mode: 'bondMin1ChangeRangeMode',
                 
                 // 大盘指标
-                'mkt_slope_2m_min': 'bondMktSlope2mMin',
-                'mkt_slope_2m_max': 'bondMktSlope2mMax',
-                'mkt_slope_5m_min': 'bondMktSlope5mMin',
-                'mkt_slope_5m_max': 'bondMktSlope5mMax',
-                'mkt_slope_15m_min': 'bondMktSlope15mMin',
-                'mkt_slope_15m_max': 'bondMktSlope15mMax',
-                'mkt_vwap_bias_min': 'bondMktVwapBiasMin',
-                'mkt_vwap_bias_max': 'bondMktVwapBiasMax',
-                'mkt_acceleration_min': 'bondMktAccelerationMin',
-                'mkt_acceleration_max': 'bondMktAccelerationMax',
+                bond_mkt_slope_2m_min: 'bondMktSlope2mMin',
+                bond_mkt_slope_2m_max: 'bondMktSlope2mMax',
+                bond_mkt_slope_5m_min: 'bondMktSlope5mMin',
+                bond_mkt_slope_5m_max: 'bondMktSlope5mMax',
+                bond_mkt_slope_15m_min: 'bondMktSlope15mMin',
+                bond_mkt_slope_15m_max: 'bondMktSlope15mMax',
+                bond_mkt_vwap_bias_min: 'bondMktVwapBiasMin',
+                bond_mkt_vwap_bias_max: 'bondMktVwapBiasMax',
+                bond_mkt_acceleration_min: 'bondMktAccelerationMin',
+                bond_mkt_acceleration_max: 'bondMktAccelerationMax',
             }
         };
         
