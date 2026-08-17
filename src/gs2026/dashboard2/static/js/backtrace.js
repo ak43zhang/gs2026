@@ -986,7 +986,7 @@ async function syncMonitorConditions() {
                 }
             }
             
-            // 处理区间条件
+            // 处理区间条件（优先使用平铺字段，兼容旧数据）
             if (filters.stock.change_range) {
                 const range = filters.stock.change_range;
                 console.log(`[syncMonitorConditions] 股票 change_range:`, range);
@@ -998,11 +998,13 @@ async function syncMonitorConditions() {
                     const maxEl = document.getElementById('stockChangeMax');
                     if (maxEl) maxEl.value = range.max;
                 }
-                if (range.mode) {
+                // 【修复】优先使用平铺字段 change_range_mode，如果不存在则使用嵌套对象的 mode
+                const modeValue = filters.stock.change_range_mode || range.mode;
+                if (modeValue) {
                     const modeEl = document.getElementById('stockChangeRangeMode');
                     if (modeEl) {
-                        modeEl.value = range.mode;
-                        console.log(`[syncMonitorConditions] 股票 change_range.mode -> stockChangeRangeMode: ${range.mode}`);
+                        modeEl.value = modeValue;
+                        console.log(`[syncMonitorConditions] 股票 change_range.mode -> stockChangeRangeMode: ${modeValue} (来源: ${filters.stock.change_range_mode ? '平铺字段' : '嵌套对象'})`);
                     }
                 }
             }
@@ -1018,11 +1020,13 @@ async function syncMonitorConditions() {
                     const maxEl = document.getElementById('stockMin1ChangeMax');
                     if (maxEl) maxEl.value = range.max;
                 }
-                if (range.mode) {
+                // 【修复】优先使用平铺字段 min1_change_range_mode，如果不存在则使用嵌套对象的 mode
+                const modeValue = filters.stock.min1_change_range_mode || range.mode;
+                if (modeValue) {
                     const modeEl = document.getElementById('stockMin1ChangeRangeMode');
                     if (modeEl) {
-                        modeEl.value = range.mode;
-                        console.log(`[syncMonitorConditions] 股票 min1_change_range.mode -> stockMin1ChangeRangeMode: ${range.mode}`);
+                        modeEl.value = modeValue;
+                        console.log(`[syncMonitorConditions] 股票 min1_change_range.mode -> stockMin1ChangeRangeMode: ${modeValue} (来源: ${filters.stock.min1_change_range_mode ? '平铺字段' : '嵌套对象'})`);
                     }
                 }
             }
@@ -1069,7 +1073,7 @@ async function syncMonitorConditions() {
                 }
             }
             
-            // 处理区间条件
+            // 处理区间条件（优先使用平铺字段，兼容旧数据）
             if (filters.bond.change_range) {
                 const range = filters.bond.change_range;
                 if (range.min !== undefined && range.min !== null) {
@@ -1080,9 +1084,11 @@ async function syncMonitorConditions() {
                     const maxEl = document.getElementById('bondChangeMax');
                     if (maxEl) maxEl.value = range.max;
                 }
-                if (range.mode) {
+                // 【修复】优先使用平铺字段 change_range_mode，如果不存在则使用嵌套对象的 mode
+                const modeValue = filters.bond.change_range_mode || range.mode;
+                if (modeValue) {
                     const modeEl = document.getElementById('bondChangeRangeMode');
-                    if (modeEl) modeEl.value = range.mode;
+                    if (modeEl) modeEl.value = modeValue;
                 }
             }
             
@@ -1096,9 +1102,11 @@ async function syncMonitorConditions() {
                     const maxEl = document.getElementById('bondMin1ChangeMax');
                     if (maxEl) maxEl.value = range.max;
                 }
-                if (range.mode) {
+                // 【修复】优先使用平铺字段 min1_change_range_mode，如果不存在则使用嵌套对象的 mode
+                const modeValue = filters.bond.min1_change_range_mode || range.mode;
+                if (modeValue) {
                     const modeEl = document.getElementById('bondMin1ChangeRangeMode');
-                    if (modeEl) modeEl.value = range.mode;
+                    if (modeEl) modeEl.value = modeValue;
                 }
             }
             
