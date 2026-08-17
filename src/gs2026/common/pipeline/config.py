@@ -218,9 +218,9 @@ class FilterConfig:
             bond_topn_amount_mode=_mode('bond_topn_amount_mode', 'topn_amount_mode'),
             bond_topn_window_mode=_mode('bond_topn_window_mode', 'bond_topn_window_mode'),
             bond_topn_count_mode=_mode('bond_topn_count_mode', 'bond_topn_count_mode'),
-            # 【新增】区间模式
-            bond_min1_change_range_mode=_mode('bond_min1_change_range_mode', 'min1_change_range_mode'),
-            bond_change_range_mode=_mode('bond_change_range_mode', 'change_range_mode'),
+            # 【新增】区间模式（支持新旧字段名）
+            bond_min1_change_range_mode=_mode('bond_min1_change_range_mode', 'min1_change_range_mode', 'bond_min1_change_range_mode'),
+            bond_change_range_mode=_mode('bond_change_range_mode', 'change_range_mode', 'bond_change_range_mode'),
             # 【新增】债券大盘条件
             bond_market_tick_diff_filter=_bool('bond_market_tick_diff_filter'),
             bond_market_tick_diff_threshold=_float('bond_market_tick_diff_threshold', default=0.0),

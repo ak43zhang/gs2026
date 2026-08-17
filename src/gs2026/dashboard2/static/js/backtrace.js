@@ -1039,16 +1039,16 @@ async function syncMonitorConditions() {
                 // bond_topn_industry_mode 已移除（因为监控页topn_sectors是fixed: true，没有kind切换）
                 'bond_topn_industry_pct': { id: 'bondTopNIndustryPct', type: 'select' },
                 'bond_topn_industry_pct_mode': { id: 'bondTopNIndustryPctMode', type: 'select' },
-                'topn_amount': { id: 'bondTopNAmount', type: 'select' },
-                'topn_amount_mode': { id: 'bondTopNAmountMode', type: 'select' },
+                'bond_topn_amount': { id: 'bondTopNAmount', type: 'select' },
+                'bond_topn_amount_mode': { id: 'bondTopNAmountMode', type: 'select' },
                 'bond_topn_window': { id: 'bondTopNWindow', type: 'select' },
                 'bond_topn_window_mode': { id: 'bondTopNWindowMode', type: 'select' },
                 'bond_topn_count': { id: 'bondTopNCount', type: 'select' },
                 'bond_topn_count_mode': { id: 'bondTopNCountMode', type: 'select' },
                 'bond_min1_amount_topn': { id: 'bondMin1AmountTopN', type: 'number' },
                 'bond_min1_amount_topn_mode': { id: 'bondMin1AmountTopNMode', type: 'select' },
-                'stop_duration_lt': { id: 'bondStopDurationLt', type: 'number' },
-                'stop_duration_lt_mode': { id: 'bondStopDurationLtMode', type: 'select' },
+                'bond_stop_duration_lt': { id: 'bondStopDurationLt', type: 'number' },
+                'bond_stop_duration_lt_mode': { id: 'bondStopDurationLtMode', type: 'select' },
                 // 【修复】区间条件的 mode 字段由专门的区间条件处理代码处理，不在 bondMap 中
             };
             
@@ -1070,8 +1070,9 @@ async function syncMonitorConditions() {
             }
             
             // 处理区间条件（优先使用平铺字段，兼容旧数据）
-            if (filters.bond.change_range) {
-                const range = filters.bond.change_range;
+            // 【修复】使用新的字段名 bond_change_range / bond_change_range_mode
+            if (filters.bond.bond_change_range || filters.bond.change_range) {
+                const range = filters.bond.bond_change_range || filters.bond.change_range;
                 if (range.min !== undefined && range.min !== null) {
                     const minEl = document.getElementById('bondChangeMin');
                     if (minEl) minEl.value = range.min;
@@ -1080,16 +1081,17 @@ async function syncMonitorConditions() {
                     const maxEl = document.getElementById('bondChangeMax');
                     if (maxEl) maxEl.value = range.max;
                 }
-                // 【修复】优先使用平铺字段 change_range_mode，如果不存在则使用嵌套对象的 mode
-                const modeValue = filters.bond.change_range_mode || range.mode;
+                // 【修复】优先使用平铺字段 bond_change_range_mode，兼容旧数据 change_range_mode
+                const modeValue = filters.bond.bond_change_range_mode || filters.bond.change_range_mode || range.mode;
                 if (modeValue) {
                     const modeEl = document.getElementById('bondChangeRangeMode');
                     if (modeEl) modeEl.value = modeValue;
                 }
             }
             
-            if (filters.bond.min1_change_range) {
-                const range = filters.bond.min1_change_range;
+            // 【修复】使用新的字段名 bond_min1_change_range / bond_min1_change_range_mode
+            if (filters.bond.bond_min1_change_range || filters.bond.min1_change_range) {
+                const range = filters.bond.bond_min1_change_range || filters.bond.min1_change_range;
                 if (range.min !== undefined && range.min !== null) {
                     const minEl = document.getElementById('bondMin1ChangeMin');
                     if (minEl) minEl.value = range.min;
@@ -1098,8 +1100,8 @@ async function syncMonitorConditions() {
                     const maxEl = document.getElementById('bondMin1ChangeMax');
                     if (maxEl) maxEl.value = range.max;
                 }
-                // 【修复】优先使用平铺字段 min1_change_range_mode，如果不存在则使用嵌套对象的 mode
-                const modeValue = filters.bond.min1_change_range_mode || range.mode;
+                // 【修复】优先使用平铺字段 bond_min1_change_range_mode，兼容旧数据 min1_change_range_mode
+                const modeValue = filters.bond.bond_min1_change_range_mode || filters.bond.min1_change_range_mode || range.mode;
                 if (modeValue) {
                     const modeEl = document.getElementById('bondMin1ChangeRangeMode');
                     if (modeEl) modeEl.value = modeValue;
