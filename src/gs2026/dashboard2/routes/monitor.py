@@ -1580,29 +1580,17 @@ def _get_change_pct_and_main_net_batch(date: str, time_str: str, stock_codes: li
 
 
 
-        # 主力净额（向量化，优先 cumulative_main_net）
+        # 主力净额（向量化，使用 main_net_amount 字段本身，与回溯页一致）
 
-        if 'cumulative_main_net' in df.columns:
-
-            cum = df['cumulative_main_net'].fillna(0).astype(float)
-
-            if 'main_net_amount' in df.columns:
-
-                mna = df['main_net_amount'].fillna(0).astype(float)
-
-                # cumulative_main_net 优先，为0时用 main_net_amount
-
-                values = cum.where(cum != 0, mna)
-
-            else:
-
-                values = cum
-
-            main_net_map = dict(zip(codes, values))
-
-        elif 'main_net_amount' in df.columns:
+        if 'main_net_amount' in df.columns:
 
             main_net_map = dict(zip(codes, df['main_net_amount'].fillna(0).astype(float)))
+
+        elif 'cumulative_main_net' in df.columns:
+
+            # 兼容：只有 cumulative_main_net 时使用它
+
+            main_net_map = dict(zip(codes, df['cumulative_main_net'].fillna(0).astype(float)))
 
 
 
