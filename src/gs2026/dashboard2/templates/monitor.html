@@ -9816,6 +9816,10 @@
                 btn.className = 'timeline-btn live';
             }
             
+            // 【修复】调用 loadAllData 更新所有数据（大盘、行业、组合信号等）
+            await loadAllData(timeStr);
+            
+            // 然后刷新当前模式的股债排行
             await onClickButton(_appState.activeButton);
         }
 
