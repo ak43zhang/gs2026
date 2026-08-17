@@ -5616,15 +5616,19 @@
             const log = loadSellLog();
             // 【逻辑删除】是否显示已删除记录
             const showDeleted = localStorage.getItem('sell_log_show_deleted') === 'true';
+            // 【按日期过滤】只显示当前查看日期的记录：实时/今天=今天；历史回看=选中日期
+            const viewDate = getAnchorTradeDate();
             // 【修改】添加data-scroll-container标记以便保存滚动位置
             let html = '<div data-scroll-container style="padding:10px;max-height:400px;overflow-y:auto;">';
-            html += '<h4 style="margin:0 0 10px 0;">操作记录</h4>';
-            if (!log.logs || log.logs.length === 0) {
-                html += '<div style="color:#999;padding:20px;text-align:center;">暂无记录</div>';
+            html += '<h4 style="margin:0 0 10px 0;">操作记录 <span style="font-weight:normal;color:#888;font-size:12px;">（' + viewDate + '）</span></h4>';
+            // 【按日期过滤】仅保留当前查看日期的记录
+            const dayLogs = (log.logs || []).filter(entry => (entry.date || '未知日期') === viewDate);
+            if (!dayLogs || dayLogs.length === 0) {
+                html += '<div style="color:#999;padding:20px;text-align:center;">该日期暂无记录</div>';
             } else {
-                // 按日期分组
+                // 按日期分组（此时只有当前查看日期一组）
                 const byDate = {};
-                log.logs.forEach(entry => {
+                dayLogs.forEach(entry => {
                     // 【逻辑删除】隐藏已删除（除非开启显示）
                     if (entry.deleted && !showDeleted) return;
                     const d = entry.date || '未知日期';
