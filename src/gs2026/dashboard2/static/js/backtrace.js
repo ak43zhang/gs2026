@@ -101,7 +101,9 @@ function getStockConfig() {
         stock_stop_duration_lt: parseInt(document.getElementById('stockStopDurationLt')?.value) || 0,
         stock_stop_duration_lt_mode: (document.getElementById('stockStopDurationLtMode') || {}).value || 'ranking',
         // 【新增】主力净额/峰值净额 比值大于N
-        stock_net_ratio_gt: parseFloat(document.getElementById('stockNetRatioGt')?.value) || 0
+        const netRatioGtVal = parseFloat(document.getElementById('stockNetRatioGt')?.value) || 0;
+        console.log(`[getStockConfig] stock_net_ratio_gt: input=${document.getElementById('stockNetRatioGt')?.value}, parsed=${netRatioGtVal}`);
+        stock_net_ratio_gt: netRatioGtVal
     };
 }
 
@@ -964,6 +966,10 @@ async function syncMonitorConditions() {
             
             for (const [key, config] of Object.entries(stockMap)) {
                 const el = document.getElementById(config.id);
+                // 【调试】详细记录 net_ratio_gt 的同步过程
+                if (key === 'net_ratio_gt') {
+                    console.log(`[syncMonitorConditions][调试] net_ratio_gt: filters.stock[${key}]=${filters.stock[key]}, el=${el?.id}, type=${config.type}`);
+                }
                 if (el && filters.stock[key] !== undefined && filters.stock[key] !== null) {
                     if (config.type === 'checkbox') {
                         el.checked = Boolean(filters.stock[key]);
