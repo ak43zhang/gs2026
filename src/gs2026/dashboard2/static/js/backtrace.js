@@ -1036,7 +1036,7 @@ async function syncMonitorConditions() {
                 'market_tick_diff_filter': { id: 'bondMarketTickDiffFilter', type: 'checkbox' },
                 'green_list': { id: 'bondGreenFilter', type: 'checkbox' },
                 'bond_topn_industry': { id: 'bondTopNIndustry', type: 'select' },
-                'bond_topn_industry_mode': { id: 'bondTopNIndustryMode', type: 'select' },
+                // bond_topn_industry_mode 已移除（因为监控页topn_sectors是fixed: true，没有kind切换）
                 'bond_topn_industry_pct': { id: 'bondTopNIndustryPct', type: 'select' },
                 'bond_topn_industry_pct_mode': { id: 'bondTopNIndustryPctMode', type: 'select' },
                 'topn_amount': { id: 'bondTopNAmount', type: 'select' },

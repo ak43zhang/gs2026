@@ -4146,9 +4146,9 @@
                     // 【新增】大盘条件
                     market_tick_diff_filter: state['bond-market-tick-diff-filter'] === true || state['bond-market-tick-diff-filter'] === 'true',
                     green_list: state['bond-green-filter'] === true || state['bond-green-filter'] === 'true',
-                    // 【修复】仅行业次数前N：checkbox + number 组合
+                    // 【修复】仅行业次数前N：checkbox + number 组合（fixed: true，没有kind切换）
                     bond_topn_industry: parseInt(state['bond-topn-industry']) || 0,
-                    bond_topn_industry_mode: kindOverride['bond:topn_sectors'] || 'ranking',  // 【修复】修正键名
+                    // bond_topn_industry_mode 已移除（因为topn_sectors是fixed: true，没有kind切换）
                     bond_topn_industry_pct: parseInt(state['bond-topn-industry-pct']) || 0,
                     bond_topn_industry_pct_mode: kindOverride['bond:topn_sectors_pct'] || 'ranking',  // 【修复】修正键名
                     topn_amount: parseInt(state['bond-topn-amount']) || 0,
