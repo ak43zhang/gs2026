@@ -105,7 +105,7 @@ class BondIndustryCache:
                 WHERE b.`债券代码` IS NOT NULL 
                   AND b.`债券代码` != ''
                   AND b.`上市日期` IS NOT NULL
-                  AND b.`上市日期` <= :today
+                  AND DATE(b.`上市日期`) <= :today
             """)
             
             # 调试：检查 113618 的具体情况
@@ -117,22 +117,42 @@ class BondIndustryCache:
                 LEFT JOIN data_industry_code_component_ths i 
                     ON b.`正股代码` = i.`stock_code`
                 WHERE b.`债券代码` = '113618'
+                  AND b.`上市日期` IS NOT NULL
+                  AND DATE(b.`上市日期`) <= :today
             """)
             
             with engine.connect() as conn:
+                # 先检查表中的总记录数
+                try:
+                    count_result = conn.execute(text("SELECT COUNT(*) as total FROM data_bond_ths"))
+                    total_count = count_result.fetchone()[0]
+                    logger.info(f"data_bond_ths 表总记录数: {total_count}")
+                    
+                    # 检查今天的日期条件
+                    today_count_result = conn.execute(
+                        text("SELECT COUNT(*) as total FROM data_bond_ths WHERE `上市日期` IS NOT NULL AND DATE(`上市日期`) <= :today"),
+                        {'today': today}
+                    )
+                    today_count = today_count_result.fetchone()[0]
+                    logger.info(f"data_bond_ths 表符合日期条件的记录数: {today_count} (today={today})")
+                except Exception as e:
+                    logger.warning(f"统计查询失败: {e}")
+                
                 df = pd.read_sql(sql, conn, params={'today': today})
+                logger.info(f"SQL查询返回 {len(df)} 条记录")
                 
                 # 执行调试查询
                 try:
-                    debug_df = pd.read_sql(debug_sql, conn)
+                    debug_df = pd.read_sql(debug_sql, conn, params={'today': today})
                     if not debug_df.empty:
                         logger.info(f"调试 113618 原始数据: {debug_df.to_dict('records')}")
                     else:
-                        logger.warning(f"113618 在 data_bond_ths 中不存在")
+                        logger.warning(f"113618 在 data_bond_ths 中不存在或不符合日期条件 (today={today})")
                 except Exception as e:
                     logger.warning(f"调试查询失败: {e}")
             
             if df.empty:
+                logger.error(f"无符合条件的债券数据 (today={today})")
                 return {
                     "success": False,
                     "message": "无符合条件的债券数据",
