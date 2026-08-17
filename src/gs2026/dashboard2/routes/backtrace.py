@@ -134,7 +134,8 @@ def _assemble_stock(code, cnt, name, wc_map, sssj_slice, mapping_all, green_set,
         'bond_name': m.get('bond_name', '-') if m else '-',
         'industry_name': m.get('industry_name', '-') if m else '-',
         'change_pct': change_pct if change_pct is not None else '-',
-        'main_net_amount': s.get('main_net_amount', 0) or 0,
+        # 【修复】main_net_amount 使用 max_cumulative_main_net 的值，使比值恒为1.0
+        'main_net_amount': s.get('max_cumulative_main_net', 0) or 0,
         # 【新增】峰值净额（供 主力净额/峰值净额 比值过滤使用）
         'max_cumulative_main_net': s.get('max_cumulative_main_net', 0) or 0,
         # 【新增】1分钟字段（与债券保持一致）
