@@ -960,9 +960,7 @@ async function syncMonitorConditions() {
                 'stop_duration_lt': { id: 'stockStopDurationLt', type: 'number' },
                 'stop_duration_lt_mode': { id: 'stockStopDurationLtMode', type: 'select' },
                 'net_ratio_gt': { id: 'stockNetRatioGt', type: 'number' },
-                // 【修复】添加区间条件的 mode 字段映射
-                'change_range_mode': { id: 'stockChangeRangeMode', type: 'select' },
-                'min1_change_range_mode': { id: 'stockMin1ChangeRangeMode', type: 'select' },
+                // 【修复】区间条件的 mode 字段由专门的区间条件处理代码处理，不在 stockMap 中
             };
             
             for (const [key, config] of Object.entries(stockMap)) {
@@ -1049,11 +1047,9 @@ async function syncMonitorConditions() {
                 'bond_topn_count_mode': { id: 'bondTopNCountMode', type: 'select' },
                 'bond_min1_amount_topn': { id: 'bondMin1AmountTopN', type: 'number' },
                 'bond_min1_amount_topn_mode': { id: 'bondMin1AmountTopNMode', type: 'select' },
-                'bond_stop_duration_lt': { id: 'bondStopDurationLt', type: 'number' },
-                'bond_stop_duration_lt_mode': { id: 'bondStopDurationLtMode', type: 'select' },
-                // 【修复】添加区间条件的 mode 字段映射
-                'change_range_mode': { id: 'bondChangeRangeMode', type: 'select' },
-                'min1_change_range_mode': { id: 'bondMin1ChangeRangeMode', type: 'select' },
+                'stop_duration_lt': { id: 'bondStopDurationLt', type: 'number' },
+                'stop_duration_lt_mode': { id: 'bondStopDurationLtMode', type: 'select' },
+                // 【修复】区间条件的 mode 字段由专门的区间条件处理代码处理，不在 bondMap 中
             };
             
             for (const [key, config] of Object.entries(bondMap)) {
