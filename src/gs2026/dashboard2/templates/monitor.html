@@ -4190,6 +4190,13 @@
                 bondFilters.bond_mkt_acceleration_min = getFloatOrNull(state['bond-market-acceleration-min']);
                 bondFilters.bond_mkt_acceleration_max = getFloatOrNull(state['bond-market-acceleration-max']);
                 
+                // 【关键修复】字段名映射：确保与回溯页期望的字段名一致
+                // 回溯页使用 bond_topn_industry，而 PIPELINE 中是 topn_sectors
+                bondFilters.bond_topn_industry = bondFilters.bond_topn_sectors || 0;
+                bondFilters.bond_topn_industry_mode = bondFilters.bond_topn_sectors_mode || 'predicate';
+                bondFilters.bond_topn_industry_pct = bondFilters.bond_topn_sectors_pct || 0;
+                bondFilters.bond_topn_industry_pct_mode = bondFilters.bond_topn_sectors_pct_mode || 'ranking';
+                
                 // 保存到 localStorage
                 const dataToSave = {
                     stock: stockFilters,
