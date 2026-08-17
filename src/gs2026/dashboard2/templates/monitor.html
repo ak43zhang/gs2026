@@ -6362,6 +6362,8 @@
             }
             if (typeof window[rerenderFn] === 'function') window[rerenderFn]();
         }
+        // 【修复】显式绑定到 window 对象，确保全局可用
+        window.setFilterKind = setFilterKind;
 
         function updateStockFilterBadge() {
             let activeCount = 0;
