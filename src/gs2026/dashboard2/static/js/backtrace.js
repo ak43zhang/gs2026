@@ -929,259 +929,136 @@ async function syncMonitorConditions() {
     syncStatus.textContent = '正在同步...';
     
     try {
-        // 【修改】从 localStorage 读取 monitor 保存的条件
         const monitorData = localStorage.getItem('monitor_filters');
         if (!monitorData) {
             throw new Error('未找到监控条件，请先在数据监控页面设置并保存条件');
         }
         
         const filters = JSON.parse(monitorData);
-        
-        // 【调试】打印同步的数据
         console.log('[syncMonitorConditions] 从 monitor 读取的 filters:', filters);
         
-        // 映射并填充股票条件
-        if (filters.stock) {
-            const stockMap = {
-                'market_tick_diff_filter': { id: 'stockMarketTickDiffFilter', type: 'checkbox' },
-                'bond_mode': { id: 'stockBondFilter', type: 'checkbox' },
-                'topn_industry': { id: 'stockTopNIndustry', type: 'select' },
-                'topn_industry_mode': { id: 'stockTopNIndustryMode', type: 'select' },
-                'topn_industry_pct': { id: 'stockTopNIndustryPct', type: 'select' },
-                'topn_industry_pct_mode': { id: 'stockTopNIndustryPctMode', type: 'select' },
-                'topn_window': { id: 'stockTopNWindow', type: 'select' },
-                'topn_window_mode': { id: 'stockTopNWindowMode', type: 'select' },
-                'topn_count': { id: 'stockTopNCount', type: 'select' },
-                'topn_count_mode': { id: 'stockTopNCountMode', type: 'select' },
-                'topn_amount': { id: 'stockTopNAmount', type: 'select' },
-                'topn_amount_mode': { id: 'stockTopNAmountMode', type: 'select' },
-                'min1_amount_topn': { id: 'stockMin1AmountTopN', type: 'number' },
-                'min1_amount_topn_mode': { id: 'stockMin1AmountTopNMode', type: 'select' },
-                'stop_duration_lt': { id: 'stockStopDurationLt', type: 'number' },
-                'stop_duration_lt_mode': { id: 'stockStopDurationLtMode', type: 'select' },
-                'net_ratio_gt': { id: 'stockNetRatioGt', type: 'number' },
-                // 【修复】添加区间条件的 mode 字段，确保即使不设置min/max也能同步mode
-                'change_range_mode': { id: 'stockChangeRangeMode', type: 'select' },
-                'min1_change_range_mode': { id: 'stockMin1ChangeRangeMode', type: 'select' },
-            };
-            
-            for (const [key, config] of Object.entries(stockMap)) {
-                const el = document.getElementById(config.id);
-                // 【调试】详细记录 net_ratio_gt 的同步过程
-                if (key === 'net_ratio_gt') {
-                    console.log(`[syncMonitorConditions][调试] net_ratio_gt: filters.stock[${key}]=${filters.stock[key]}, el=${el?.id}, type=${config.type}`);
-                }
-                if (el && filters.stock[key] !== undefined && filters.stock[key] !== null) {
-                    if (config.type === 'checkbox') {
-                        el.checked = Boolean(filters.stock[key]);
-                    } else {
-                        // 确保值为字符串，避免数字与option value不匹配
-                        el.value = String(filters.stock[key]);
-                    }
-                    console.log(`[syncMonitorConditions] 股票 ${key} -> ${config.id}: ${filters.stock[key]}`);
-                } else if (!el) {
-                    console.warn(`[syncMonitorConditions] 股票元素不存在: ${config.id}`);
-                } else if (filters.stock[key] === undefined || filters.stock[key] === null) {
-                    console.warn(`[syncMonitorConditions] 股票字段无值: ${key}`);
-                }
-            }
-            
-            // 处理区间条件（优先使用平铺字段，兼容旧数据）
-            if (filters.stock.change_range) {
-                const range = filters.stock.change_range;
-                console.log(`[syncMonitorConditions] 股票 change_range:`, range);
-                if (range.min !== undefined && range.min !== null) {
-                    const minEl = document.getElementById('stockChangeMin');
-                    if (minEl) minEl.value = range.min;
-                }
-                if (range.max !== undefined && range.max !== null) {
-                    const maxEl = document.getElementById('stockChangeMax');
-                    if (maxEl) maxEl.value = range.max;
-                }
-                // 【修复】优先使用平铺字段 change_range_mode，如果不存在则使用嵌套对象的 mode
-                const modeValue = filters.stock.change_range_mode || range.mode;
-                if (modeValue) {
-                    const modeEl = document.getElementById('stockChangeRangeMode');
-                    if (modeEl) {
-                        modeEl.value = modeValue;
-                        console.log(`[syncMonitorConditions] 股票 change_range.mode -> stockChangeRangeMode: ${modeValue} (来源: ${filters.stock.change_range_mode ? '平铺字段' : '嵌套对象'})`);
-                    }
-                }
-            }
-            
-            if (filters.stock.min1_change_range) {
-                const range = filters.stock.min1_change_range;
-                console.log(`[syncMonitorConditions] 股票 min1_change_range:`, range);
-                if (range.min !== undefined && range.min !== null) {
-                    const minEl = document.getElementById('stockMin1ChangeMin');
-                    if (minEl) minEl.value = range.min;
-                }
-                if (range.max !== undefined && range.max !== null) {
-                    const maxEl = document.getElementById('stockMin1ChangeMax');
-                    if (maxEl) maxEl.value = range.max;
-                }
-                // 【修复】优先使用平铺字段 min1_change_range_mode，如果不存在则使用嵌套对象的 mode
-                const modeValue = filters.stock.min1_change_range_mode || range.mode;
-                if (modeValue) {
-                    const modeEl = document.getElementById('stockMin1ChangeRangeMode');
-                    if (modeEl) {
-                        modeEl.value = modeValue;
-                        console.log(`[syncMonitorConditions] 股票 min1_change_range.mode -> stockMin1ChangeRangeMode: ${modeValue} (来源: ${filters.stock.min1_change_range_mode ? '平铺字段' : '嵌套对象'})`);
-                    }
-                }
-            }
-        }
-        
-        // 映射并填充债券条件
-        if (filters.bond) {
-            const bondMap = {
-                'market_tick_diff_filter': { id: 'bondMarketTickDiffFilter', type: 'checkbox' },
-                'green_list': { id: 'bondGreenFilter', type: 'checkbox' },
-                'bond_topn_industry': { id: 'bondTopNIndustry', type: 'select' },
-                'bond_topn_industry_mode': { id: 'bondTopNIndustryMode', type: 'select' },
-                'bond_topn_industry_pct': { id: 'bondTopNIndustryPct', type: 'select' },
-                'bond_topn_industry_pct_mode': { id: 'bondTopNIndustryPctMode', type: 'select' },
-                'bond_topn_amount': { id: 'bondTopNAmount', type: 'select' },
-                'bond_topn_amount_mode': { id: 'bondTopNAmountMode', type: 'select' },
-                'bond_topn_window': { id: 'bondTopNWindow', type: 'select' },
-                'bond_topn_window_mode': { id: 'bondTopNWindowMode', type: 'select' },
-                'bond_topn_count': { id: 'bondTopNCount', type: 'select' },
-                'bond_topn_count_mode': { id: 'bondTopNCountMode', type: 'select' },
-                'bond_min1_amount_topn': { id: 'bondMin1AmountTopN', type: 'number' },
-                'bond_min1_amount_topn_mode': { id: 'bondMin1AmountTopNMode', type: 'select' },
-                'bond_stop_duration_lt': { id: 'bondStopDurationLt', type: 'number' },
-                'bond_stop_duration_lt_mode': { id: 'bondStopDurationLtMode', type: 'select' },
-                // 【修复】添加区间条件的 mode 字段，确保即使不设置min/max也能同步mode
-                'bond_change_range_mode': { id: 'bondChangeRangeMode', type: 'select' },
-                'bond_min1_change_range_mode': { id: 'bondMin1ChangeRangeMode', type: 'select' },
-            };
-            
-            for (const [key, config] of Object.entries(bondMap)) {
-                const el = document.getElementById(config.id);
-                if (el && filters.bond[key] !== undefined && filters.bond[key] !== null) {
-                    if (config.type === 'checkbox') {
-                        el.checked = Boolean(filters.bond[key]);
-                    } else {
-                        // 确保值为字符串，避免数字与option value不匹配
-                        el.value = String(filters.bond[key]);
-                    }
-                    console.log(`[syncMonitorConditions] 债券 ${key} -> ${config.id}: ${filters.bond[key]}`);
-                } else if (!el) {
-                    console.warn(`[syncMonitorConditions] 债券元素不存在: ${config.id}`);
-                } else if (filters.bond[key] === undefined || filters.bond[key] === null) {
-                    console.warn(`[syncMonitorConditions] 债券字段无值: ${key}`);
-                }
-            }
-            
-            // 处理区间条件（优先使用平铺字段，兼容旧数据）
-            // 【修复】使用新的字段名 bond_change_range / bond_change_range_mode
-            if (filters.bond.bond_change_range || filters.bond.change_range) {
-                const range = filters.bond.bond_change_range || filters.bond.change_range;
-                if (range.min !== undefined && range.min !== null) {
-                    const minEl = document.getElementById('bondChangeMin');
-                    if (minEl) minEl.value = range.min;
-                }
-                if (range.max !== undefined && range.max !== null) {
-                    const maxEl = document.getElementById('bondChangeMax');
-                    if (maxEl) maxEl.value = range.max;
-                }
-                // 【修复】优先使用平铺字段 bond_change_range_mode，兼容旧数据 change_range_mode
-                const modeValue = filters.bond.bond_change_range_mode || filters.bond.change_range_mode || range.mode;
-                if (modeValue) {
-                    const modeEl = document.getElementById('bondChangeRangeMode');
-                    if (modeEl) modeEl.value = modeValue;
-                }
-            }
-            
-            // 【修复】使用新的字段名 bond_min1_change_range / bond_min1_change_range_mode
-            if (filters.bond.bond_min1_change_range || filters.bond.min1_change_range) {
-                const range = filters.bond.bond_min1_change_range || filters.bond.min1_change_range;
-                if (range.min !== undefined && range.min !== null) {
-                    const minEl = document.getElementById('bondMin1ChangeMin');
-                    if (minEl) minEl.value = range.min;
-                }
-                if (range.max !== undefined && range.max !== null) {
-                    const maxEl = document.getElementById('bondMin1ChangeMax');
-                    if (maxEl) maxEl.value = range.max;
-                }
-                // 【修复】优先使用平铺字段 bond_min1_change_range_mode，兼容旧数据 min1_change_range_mode
-                const modeValue = filters.bond.bond_min1_change_range_mode || filters.bond.min1_change_range_mode || range.mode;
-                if (modeValue) {
-                    const modeEl = document.getElementById('bondMin1ChangeRangeMode');
-                    if (modeEl) modeEl.value = modeValue;
-                }
-            }
-            
-            // 【新增】同步大盘JSON指标条件（五个指标，区间模式）
-            const marketIndicators = [
-                { key: 'mkt_slope_2m', minId: 'bondMktSlope2mMin', maxId: 'bondMktSlope2mMax' },
-                { key: 'mkt_slope_5m', minId: 'bondMktSlope5mMin', maxId: 'bondMktSlope5mMax' },
-                { key: 'mkt_slope_15m', minId: 'bondMktSlope15mMin', maxId: 'bondMktSlope15mMax' },
-                { key: 'mkt_vwap_bias', minId: 'bondMktVwapBiasMin', maxId: 'bondMktVwapBiasMax' },
-                { key: 'mkt_acceleration', minId: 'bondMktAccelerationMin', maxId: 'bondMktAccelerationMax' },
-            ];
-            
-            for (const indicator of marketIndicators) {
-                const minVal = filters.bond[`${indicator.key}_min`];
-                const maxVal = filters.bond[`${indicator.key}_max`];
+        // 统一的字段映射表：监控页字段名 -> 回溯页元素ID
+        const fieldMappings = {
+            stock: {
+                // 基础条件
+                'market_tick_diff_filter': 'stockMarketTickDiffFilter',
+                'bond_mode': 'stockBondFilter',
                 
-                if (minVal !== undefined && minVal !== null) {
-                    const minEl = document.getElementById(indicator.minId);
-                    if (minEl) {
-                        minEl.value = minVal;
-                        console.log(`[syncMonitorConditions] 债券 ${indicator.key}_min -> ${indicator.minId}: ${minVal}`);
-                    }
+                // 前N条件（值 + mode）
+                'topn_industry': 'stockTopNIndustry',
+                'topn_industry_mode': 'stockTopNIndustryMode',
+                'topn_industry_pct': 'stockTopNIndustryPct',
+                'topn_industry_pct_mode': 'stockTopNIndustryPctMode',
+                'topn_window': 'stockTopNWindow',
+                'topn_window_mode': 'stockTopNWindowMode',
+                'topn_count': 'stockTopNCount',
+                'topn_count_mode': 'stockTopNCountMode',
+                'topn_amount': 'stockTopNAmount',
+                'topn_amount_mode': 'stockTopNAmountMode',
+                'min1_amount_topn': 'stockMin1AmountTopN',
+                'min1_amount_topn_mode': 'stockMin1AmountTopNMode',
+                
+                // 停攻时长
+                'stop_duration_lt': 'stockStopDurationLt',
+                'stop_duration_lt_mode': 'stockStopDurationLtMode',
+                
+                // 主力净额比值
+                'net_ratio_gt': 'stockNetRatioGt',
+                
+                // 区间条件（完全平铺）
+                'change_range_min': 'stockChangeMin',
+                'change_range_max': 'stockChangeMax',
+                'change_range_mode': 'stockChangeRangeMode',
+                'min1_change_range_min': 'stockMin1ChangeMin',
+                'min1_change_range_max': 'stockMin1ChangeMax',
+                'min1_change_range_mode': 'stockMin1ChangeRangeMode',
+            },
+            bond: {
+                // 基础条件
+                'market_tick_diff_filter': 'bondMarketTickDiffFilter',
+                'green_list': 'bondGreenFilter',
+                
+                // 前N条件（值 + mode）
+                'bond_topn_industry': 'bondTopNIndustry',
+                'bond_topn_industry_mode': 'bondTopNIndustryMode',
+                'bond_topn_industry_pct': 'bondTopNIndustryPct',
+                'bond_topn_industry_pct_mode': 'bondTopNIndustryPctMode',
+                'bond_topn_amount': 'bondTopNAmount',
+                'bond_topn_amount_mode': 'bondTopNAmountMode',
+                'bond_topn_window': 'bondTopNWindow',
+                'bond_topn_window_mode': 'bondTopNWindowMode',
+                'bond_topn_count': 'bondTopNCount',
+                'bond_topn_count_mode': 'bondTopNCountMode',
+                'bond_min1_amount_topn': 'bondMin1AmountTopN',
+                'bond_min1_amount_topn_mode': 'bondMin1AmountTopNMode',
+                
+                // 停攻时长
+                'bond_stop_duration_lt': 'bondStopDurationLt',
+                'bond_stop_duration_lt_mode': 'bondStopDurationLtMode',
+                
+                // 区间条件（完全平铺）
+                'bond_change_range_min': 'bondChangeMin',
+                'bond_change_range_max': 'bondChangeMax',
+                'bond_change_range_mode': 'bondChangeRangeMode',
+                'bond_min1_change_range_min': 'bondMin1ChangeMin',
+                'bond_min1_change_range_max': 'bondMin1ChangeMax',
+                'bond_min1_change_range_mode': 'bondMin1ChangeRangeMode',
+                
+                // 大盘指标
+                'mkt_slope_2m_min': 'bondMktSlope2mMin',
+                'mkt_slope_2m_max': 'bondMktSlope2mMax',
+                'mkt_slope_5m_min': 'bondMktSlope5mMin',
+                'mkt_slope_5m_max': 'bondMktSlope5mMax',
+                'mkt_slope_15m_min': 'bondMktSlope15mMin',
+                'mkt_slope_15m_max': 'bondMktSlope15mMax',
+                'mkt_vwap_bias_min': 'bondMktVwapBiasMin',
+                'mkt_vwap_bias_max': 'bondMktVwapBiasMax',
+                'mkt_acceleration_min': 'bondMktAccelerationMin',
+                'mkt_acceleration_max': 'bondMktAccelerationMax',
+            }
+        };
+        
+        // 同步股票条件
+        if (filters.stock) {
+            for (const [field, elementId] of Object.entries(fieldMappings.stock)) {
+                const value = filters.stock[field];
+                if (value === undefined || value === null) continue;
+                
+                const el = document.getElementById(elementId);
+                if (!el) {
+                    console.warn(`[syncMonitorConditions] 股票元素不存在: ${elementId} (字段: ${field})`);
+                    continue;
                 }
                 
-                if (maxVal !== undefined && maxVal !== null) {
-                    const maxEl = document.getElementById(indicator.maxId);
-                    if (maxEl) {
-                        maxEl.value = maxVal;
-                        console.log(`[syncMonitorConditions] 债券 ${indicator.key}_max -> ${indicator.maxId}: ${maxVal}`);
-                    }
+                // 根据元素类型设置值
+                if (el.type === 'checkbox') {
+                    el.checked = Boolean(value);
+                } else {
+                    el.value = String(value);
                 }
+                console.log(`[syncMonitorConditions] 股票 ${field} -> ${elementId}: ${value}`);
             }
         }
         
-        // 【强制修复】确保区间条件的 mode 被正确设置（即使 change_range 对象不存在）
-        if (filters.stock) {
-            if (filters.stock.change_range_mode) {
-                const modeEl = document.getElementById('stockChangeRangeMode');
-                if (modeEl) {
-                    modeEl.value = filters.stock.change_range_mode;
-                    console.log(`[syncMonitorConditions][强制修复] 股票 change_range_mode: ${filters.stock.change_range_mode}`);
-                }
-            }
-            if (filters.stock.min1_change_range_mode) {
-                const modeEl = document.getElementById('stockMin1ChangeRangeMode');
-                if (modeEl) {
-                    modeEl.value = filters.stock.min1_change_range_mode;
-                    console.log(`[syncMonitorConditions][强制修复] 股票 min1_change_range_mode: ${filters.stock.min1_change_range_mode}`);
-                }
-            }
-        }
-        
+        // 同步债券条件
         if (filters.bond) {
-            if (filters.bond.bond_change_range_mode) {
-                const modeEl = document.getElementById('bondChangeRangeMode');
-                if (modeEl) {
-                    modeEl.value = filters.bond.bond_change_range_mode;
-                    console.log(`[syncMonitorConditions][强制修复] 债券 bond_change_range_mode: ${filters.bond.bond_change_range_mode}`);
+            for (const [field, elementId] of Object.entries(fieldMappings.bond)) {
+                const value = filters.bond[field];
+                if (value === undefined || value === null) continue;
+                
+                const el = document.getElementById(elementId);
+                if (!el) {
+                    console.warn(`[syncMonitorConditions] 债券元素不存在: ${elementId} (字段: ${field})`);
+                    continue;
                 }
-            }
-            if (filters.bond.bond_min1_change_range_mode) {
-                const modeEl = document.getElementById('bondMin1ChangeRangeMode');
-                if (modeEl) {
-                    modeEl.value = filters.bond.bond_min1_change_range_mode;
-                    console.log(`[syncMonitorConditions][强制修复] 债券 bond_min1_change_range_mode: ${filters.bond.bond_min1_change_range_mode}`);
+                
+                // 根据元素类型设置值
+                if (el.type === 'checkbox') {
+                    el.checked = Boolean(value);
+                } else {
+                    el.value = String(value);
                 }
-            }
-            if (filters.bond.bond_stop_duration_lt_mode) {
-                const modeEl = document.getElementById('bondStopDurationLtMode');
-                if (modeEl) {
-                    modeEl.value = filters.bond.bond_stop_duration_lt_mode;
-                    console.log(`[syncMonitorConditions][强制修复] 债券 bond_stop_duration_lt_mode: ${filters.bond.bond_stop_duration_lt_mode}`);
-                }
+                console.log(`[syncMonitorConditions] 债券 ${field} -> ${elementId}: ${value}`);
             }
         }
         
