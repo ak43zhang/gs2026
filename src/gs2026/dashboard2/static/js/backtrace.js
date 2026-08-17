@@ -110,11 +110,11 @@ function getBondConfig() {
         // 【新增】大盘条件
         bond_market_tick_diff_filter: document.getElementById('bondMarketTickDiffFilter')?.checked || false,
         green_list: document.getElementById('bondGreenFilter')?.checked || false,
-        // 【修复】字段名与后端 FilterConfig.from_dict() 匹配
-        bond_topn_sectors: parseInt(document.getElementById('bondTopNIndustry').value) || 0,
-        bond_topn_sectors_mode: (document.getElementById('bondTopNIndustryMode') || {}).value || 'ranking',
-        bond_topn_sectors_pct: parseInt(document.getElementById('bondTopNIndustryPct').value) || 0,
-        bond_topn_sectors_pct_mode: (document.getElementById('bondTopNIndustryPctMode') || {}).value || 'ranking',
+        // 【修复】字段名与 monitor.html 保存的字段名一致
+        bond_topn_industry: parseInt(document.getElementById('bondTopNIndustry').value) || 0,
+        bond_topn_industry_mode: (document.getElementById('bondTopNIndustryMode') || {}).value || 'ranking',
+        bond_topn_industry_pct: parseInt(document.getElementById('bondTopNIndustryPct').value) || 0,
+        bond_topn_industry_pct_mode: (document.getElementById('bondTopNIndustryPctMode') || {}).value || 'ranking',
         bond_topn_amount: parseInt(document.getElementById('bondTopNAmount').value) || 0,
         bond_topn_amount_mode: (document.getElementById('bondTopNAmountMode') || {}).value || 'ranking',
         bond_topn_window: parseInt(document.getElementById('bondTopNWindow').value) || 0,
