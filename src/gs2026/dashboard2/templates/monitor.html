@@ -8027,19 +8027,20 @@
                     if (!_closedPhaseDataLoaded) {
                         console.log('[loadAllData] 收盘后，加载最后一次数据');
                         
-                        // 【v3.0修复】确保使用最后一个时间戳
+                        // 【v3.0修复】确保使用最后一个时间戳（15:00:00的数据）
                         let lastTimeStr = timeStr;
                         if (!lastTimeStr && _timestamps.length > 0) {
                             lastTimeStr = _timestamps[_timestamps.length - 1];
                             console.log('[loadAllData] 使用最后一个时间戳:', lastTimeStr);
                         }
                         
+                        // 【关键修复】使用 lastTimeStr 而不是 timeStr，确保加载15:00的数据
                         await Promise.all([
-                            loadMarketStats(timeStr),
-                            loadStockRanking(timeStr),
-                            loadBondRanking(timeStr),
-                            loadIndustryRanking(timeStr),
-                            loadCombineSignal(timeStr)
+                            loadMarketStats(lastTimeStr),
+                            loadStockRanking(lastTimeStr),
+                            loadBondRanking(lastTimeStr),
+                            loadIndustryRanking(lastTimeStr),
+                            loadCombineSignal(lastTimeStr)
                         ]);
                         updateLastUpdateTime();
                         _closedPhaseDataLoaded = true;
