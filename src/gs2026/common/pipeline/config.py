@@ -215,7 +215,7 @@ class FilterConfig:
             bond_change_min_mode=_mode('bond_change_min_mode'),
             bond_topn_sectors_mode=_mode('bond_topn_sectors_mode', 'bond_topn_industry_mode'),
             bond_topn_sectors_pct_mode=_mode('bond_topn_sectors_pct_mode', 'bond_topn_industry_pct_mode'),
-            bond_topn_amount_mode=_mode('bond_topn_amount_mode', 'topn_amount_mode'),
+            bond_topn_amount_mode=_mode('bond_topn_amount_mode', 'bond_topn_amount_mode', 'topn_amount_mode'),
             bond_topn_window_mode=_mode('bond_topn_window_mode', 'bond_topn_window_mode'),
             bond_topn_count_mode=_mode('bond_topn_count_mode', 'bond_topn_count_mode'),
             # 【新增】区间模式（支持新旧字段名）
@@ -237,7 +237,7 @@ class FilterConfig:
             bond_mkt_acceleration_max=_float('bond_mkt_acceleration_max', default=None),
             # 【新增】债券停攻时长条件
             bond_stop_duration_lt=_int('bond_stop_duration_lt', 'stop_duration_lt'),
-            bond_stop_duration_lt_mode=_mode('bond_stop_duration_lt_mode', 'stop_duration_lt_mode'),
+            bond_stop_duration_lt_mode=_mode('bond_stop_duration_lt_mode', 'stop_duration_lt_mode', 'bond_stop_duration_lt_mode'),
         )
 
     def to_dict(self) -> Dict[str, Any]:
