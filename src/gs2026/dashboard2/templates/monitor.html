@@ -4083,6 +4083,7 @@
         
         /**
          * 【新增】保存结构化的监控条件到 localStorage，供 backtrace 页面同步使用
+         * 【核心改进】遍历所有 PIPELINE 过滤器，强制保存所有字段和条件类型
          * 【统一前缀】股票：stock_ 前缀，债券：bond_ 前缀
          */
         function saveMonitorFiltersForBacktrace(stateParam) {
@@ -4092,7 +4093,7 @@
                 const kindOverride = _kindOverride || loadKindOverride();
                 
                 // 辅助函数
-                const getKind = (key, defaultValue = 'ranking') => kindOverride[key] || defaultValue;
+                const getKind = (key, defaultValue) => kindOverride[key] || defaultValue;
                 const getFloatOrNull = (val) => {
                     if (!val || val === '') return null;
                     const num = parseFloat(val);
@@ -4105,118 +4106,96 @@
                 };
                 const getBool = (val) => val === true || val === 'true' || val === 'on';
                 
-                // ==================== 股票条件（全部加 stock_ 前缀）====================
-                const stockFilters = {
-                    // 基础开关
-                    stock_market_tick_diff_filter: getBool(state['stock-market-tick-diff-filter']),
-                    stock_bond_mode: getBool(state['stock-bond-filter']),
-                    
-                    // 仅行业次数前N
-                    stock_topn_industry: getIntOrZero(state['stock-topn-industry']),
-                    stock_topn_industry_mode: getKind('stock:topn_sectors', 'predicate'),
-                    
-                    // 仅行业涨幅前N
-                    stock_topn_industry_pct: getIntOrZero(state['stock-topn-industry-pct']),
-                    stock_topn_industry_pct_mode: getKind('stock:topn_sectors_pct', 'predicate'),
-                    
-                    // 仅前N区间次数
-                    stock_topn_window: getIntOrZero(state['stock-topn-window']),
-                    stock_topn_window_mode: getKind('stock:topn_window', 'ranking'),
-                    
-                    // 仅前N次数
-                    stock_topn_count: getIntOrZero(state['stock-topn-count-rank']),
-                    stock_topn_count_mode: getKind('stock:topn_count', 'ranking'),
-                    
-                    // 仅前N金额
-                    stock_topn_amount: getIntOrZero(state['stock-topn-amount']),
-                    stock_topn_amount_mode: getKind('stock:topn_amount', 'ranking'),
-                    
-                    // 仅1分钟金额前N
-                    stock_min1_amount_topn: getIntOrZero(state['stock-min1-amount-topn']),
-                    stock_min1_amount_topn_mode: getKind('stock:min1_amount_topn', 'ranking'),
-                    
-                    // 停攻时长
-                    stock_stop_duration_lt: getIntOrZero(state['stock-stop-duration-lt']),
-                    stock_stop_duration_lt_mode: getKind('stock:stop_duration_lt', 'ranking'),
-                    
-                    // 主力净额/峰值净额
-                    stock_net_ratio_gt: getFloatOrNull(state['stock-net-ratio-gt']) || 0,
-                    stock_net_ratio_gt_mode: getKind('stock:net_ratio_gt', 'predicate'),
-                    
-                    // 涨跌幅区间（完全平铺）- 默认predicate与STOCK_PIPELINE一致
-                    stock_change_range_min: getFloatOrNull(state['stock-change-min']),
-                    stock_change_range_max: getFloatOrNull(state['stock-change-max']),
-                    stock_change_range_mode: getKind('stock:change_range', 'predicate'),
-                    
-                    // 1分钟涨幅区间（完全平铺）- 默认predicate与STOCK_PIPELINE一致
-                    stock_min1_change_range_min: getFloatOrNull(state['stock-min1-change-min']),
-                    stock_min1_change_range_max: getFloatOrNull(state['stock-min1-change-max']),
-                    stock_min1_change_range_mode: getKind('stock:min1_change_range', 'predicate'),
-                };
+                // ==================== 从 PIPELINE 动态构建股票条件 ====================
+                const stockFilters = {};
                 
-                // ==================== 债券条件（全部加 bond_ 前缀）====================
-                const bondFilters = {
-                    // 基础开关
-                    bond_market_tick_diff_filter: getBool(state['bond-market-tick-diff-filter']),
-                    bond_green_list: getBool(state['bond-green-filter']),
+                // 遍历 STOCK_PIPELINE，强制保存所有过滤器和条件类型
+                for (const [id, config] of Object.entries(STOCK_PIPELINE)) {
+                    const prefix = 'stock_';
+                    const fieldName = prefix + id;
                     
-                    // 仅行业次数前N - BOND_PIPELINE中fixed: true, kind: 'predicate'
-                    bond_topn_industry: getIntOrZero(state['bond-topn-industry']),
-                    bond_topn_industry_mode: getKind('bond:topn_sectors', 'predicate'),
+                    // 确定条件类型：优先使用用户覆盖的，否则使用 PIPELINE 默认值
+                    const kindKey = 'stock:' + id;
+                    const kind = kindOverride[kindKey] || config.kind;
                     
-                    // 仅行业涨幅前N - BOND_PIPELINE中fixed: true, kind: 'predicate'
-                    bond_topn_industry_pct: getIntOrZero(state['bond-topn-industry-pct']),
-                    bond_topn_industry_pct_mode: getKind('bond:topn_sectors_pct', 'predicate'),
+                    // 根据过滤器类型保存对应的值
+                    if (config.checkId) {
+                        // checkbox 类型
+                        stockFilters[fieldName] = getBool(state[config.checkId]);
+                    } else if (config.selectId) {
+                        // select 类型（前N等）
+                        stockFilters[fieldName] = getIntOrZero(state[config.selectId]);
+                        stockFilters[fieldName + '_mode'] = kind;
+                    } else if (config.minId && config.maxId) {
+                        // 区间类型
+                        stockFilters[fieldName + '_min'] = getFloatOrNull(state[config.minId]);
+                        stockFilters[fieldName + '_max'] = getFloatOrNull(state[config.maxId]);
+                        stockFilters[fieldName + '_mode'] = kind;
+                    } else {
+                        // 其他类型，保存条件类型
+                        stockFilters[fieldName + '_mode'] = kind;
+                    }
+                }
+                
+                // 手动添加股票特有的字段（不在 STOCK_PIPELINE 中的）
+                stockFilters.stock_market_tick_diff_filter = getBool(state['stock-market-tick-diff-filter']);
+                stockFilters.stock_bond_mode = getBool(state['stock-bond-filter']);
+                stockFilters.stock_net_ratio_gt = getFloatOrNull(state['stock-net-ratio-gt']) || 0;
+                stockFilters.stock_net_ratio_gt_mode = getKind('stock:net_ratio_gt', 'predicate');
+                
+                // ==================== 从 PIPELINE 动态构建债券条件 ====================
+                const bondFilters = {};
+                
+                // 遍历 BOND_PIPELINE，强制保存所有过滤器和条件类型
+                for (const [id, config] of Object.entries(BOND_PIPELINE)) {
+                    const prefix = 'bond_';
+                    const fieldName = prefix + id;
                     
-                    // 仅前N金额
-                    bond_topn_amount: getIntOrZero(state['bond-topn-amount']),
-                    bond_topn_amount_mode: getKind('bond:topn_amount', 'ranking'),
+                    // 确定条件类型：优先使用用户覆盖的，否则使用 PIPELINE 默认值
+                    const kindKey = 'bond:' + id;
+                    const kind = kindOverride[kindKey] || config.kind;
                     
-                    // 仅前N区间次数
-                    bond_topn_window: getIntOrZero(state['bond-topn-window']),
-                    bond_topn_window_mode: getKind('bond:topn_window', 'ranking'),
-                    
-                    // 仅前N次数
-                    bond_topn_count: getIntOrZero(state['bond-topn-count-rank']),
-                    bond_topn_count_mode: getKind('bond:topn_count', 'ranking'),
-                    
-                    // 仅1分钟金额前N
-                    bond_min1_amount_topn: getIntOrZero(state['bond-min1-amount-topn']),
-                    bond_min1_amount_topn_mode: getKind('bond:min1_amount_topn', 'ranking'),
-                    
-                    // 停攻时长
-                    bond_stop_duration_lt: getIntOrZero(state['bond-stop-duration-lt']),
-                    bond_stop_duration_lt_mode: getKind('bond:stop_duration_lt', 'ranking'),
-                    
-                    // 涨跌幅区间（完全平铺）- 默认predicate与BOND_PIPELINE一致
-                    bond_change_range_min: getFloatOrNull(state['bond-change-min']),
-                    bond_change_range_max: getFloatOrNull(state['bond-change-max']),
-                    bond_change_range_mode: getKind('bond:change_range', 'predicate'),
-                    
-                    // 1分钟涨幅区间（完全平铺）- 默认predicate与BOND_PIPELINE一致
-                    bond_min1_change_range_min: getFloatOrNull(state['bond-min1-change-min']),
-                    bond_min1_change_range_max: getFloatOrNull(state['bond-min1-change-max']),
-                    bond_min1_change_range_mode: getKind('bond:min1_change_range', 'predicate'),
-                    
-                    // 大盘指标
-                    bond_mkt_slope_2m_min: getFloatOrNull(state['bond-market-slope-2m-min']),
-                    bond_mkt_slope_2m_max: getFloatOrNull(state['bond-market-slope-2m-max']),
-                    bond_mkt_slope_5m_min: getFloatOrNull(state['bond-market-slope-5m-min']),
-                    bond_mkt_slope_5m_max: getFloatOrNull(state['bond-market-slope-5m-max']),
-                    bond_mkt_slope_15m_min: getFloatOrNull(state['bond-market-slope-15m-min']),
-                    bond_mkt_slope_15m_max: getFloatOrNull(state['bond-market-slope-15m-max']),
-                    bond_mkt_vwap_bias_min: getFloatOrNull(state['bond-market-vwap-bias-min']),
-                    bond_mkt_vwap_bias_max: getFloatOrNull(state['bond-market-vwap-bias-max']),
-                    bond_mkt_acceleration_min: getFloatOrNull(state['bond-market-acceleration-min']),
-                    bond_mkt_acceleration_max: getFloatOrNull(state['bond-market-acceleration-max']),
-                };
+                    // 根据过滤器类型保存对应的值
+                    if (config.checkId) {
+                        // checkbox 类型
+                        bondFilters[fieldName] = getBool(state[config.checkId]);
+                    } else if (config.selectId) {
+                        // select 类型（前N等）
+                        bondFilters[fieldName] = getIntOrZero(state[config.selectId]);
+                        bondFilters[fieldName + '_mode'] = kind;
+                    } else if (config.minId && config.maxId) {
+                        // 区间类型
+                        bondFilters[fieldName + '_min'] = getFloatOrNull(state[config.minId]);
+                        bondFilters[fieldName + '_max'] = getFloatOrNull(state[config.maxId]);
+                        bondFilters[fieldName + '_mode'] = kind;
+                    } else {
+                        // 其他类型，保存条件类型
+                        bondFilters[fieldName + '_mode'] = kind;
+                    }
+                }
+                
+                // 手动添加债券特有的字段（不在 BOND_PIPELINE 中的）
+                bondFilters.bond_market_tick_diff_filter = getBool(state['bond-market-tick-diff-filter']);
+                bondFilters.bond_green_list = getBool(state['bond-green-filter']);
+                
+                // 大盘指标
+                bondFilters.bond_mkt_slope_2m_min = getFloatOrNull(state['bond-market-slope-2m-min']);
+                bondFilters.bond_mkt_slope_2m_max = getFloatOrNull(state['bond-market-slope-2m-max']);
+                bondFilters.bond_mkt_slope_5m_min = getFloatOrNull(state['bond-market-slope-5m-min']);
+                bondFilters.bond_mkt_slope_5m_max = getFloatOrNull(state['bond-market-slope-5m-max']);
+                bondFilters.bond_mkt_slope_15m_min = getFloatOrNull(state['bond-market-slope-15m-min']);
+                bondFilters.bond_mkt_slope_15m_max = getFloatOrNull(state['bond-market-slope-15m-max']);
+                bondFilters.bond_mkt_vwap_bias_min = getFloatOrNull(state['bond-market-vwap-bias-min']);
+                bondFilters.bond_mkt_vwap_bias_max = getFloatOrNull(state['bond-market-vwap-bias-max']);
+                bondFilters.bond_mkt_acceleration_min = getFloatOrNull(state['bond-market-acceleration-min']);
+                bondFilters.bond_mkt_acceleration_max = getFloatOrNull(state['bond-market-acceleration-max']);
                 
                 // 保存到 localStorage
                 const dataToSave = {
                     stock: stockFilters,
                     bond: bondFilters,
                     saved_at: new Date().toISOString(),
-                    version: '2.0'
+                    version: '2.1'
                 };
                 
                 localStorage.setItem('monitor_filters', JSON.stringify(dataToSave));
@@ -4231,53 +4210,64 @@
         }
         
         /**
-         * 验证保存的数据结构
+         * 【改进】验证保存的数据结构
+         * 动态检查所有 PIPELINE 中的过滤器是否都有对应的 mode 字段
          */
         function verifySavedData(stockFilters, bondFilters) {
-            const requiredStockFields = [
-                'stock_market_tick_diff_filter', 'stock_bond_mode',
-                'stock_topn_industry', 'stock_topn_industry_mode',
-                'stock_topn_industry_pct', 'stock_topn_industry_pct_mode',
-                'stock_topn_window', 'stock_topn_window_mode',
-                'stock_topn_count', 'stock_topn_count_mode',
-                'stock_topn_amount', 'stock_topn_amount_mode',
-                'stock_min1_amount_topn', 'stock_min1_amount_topn_mode',
-                'stock_stop_duration_lt', 'stock_stop_duration_lt_mode',
-                'stock_net_ratio_gt', 'stock_net_ratio_gt_mode',
-                'stock_change_range_min', 'stock_change_range_max', 'stock_change_range_mode',
-                'stock_min1_change_range_min', 'stock_min1_change_range_max', 'stock_min1_change_range_mode',
-            ];
+            let issues = [];
             
-            const requiredBondFields = [
-                'bond_market_tick_diff_filter', 'bond_green_list',
-                'bond_topn_industry', 'bond_topn_industry_mode',
-                'bond_topn_industry_pct', 'bond_topn_industry_pct_mode',
-                'bond_topn_amount', 'bond_topn_amount_mode',
-                'bond_topn_window', 'bond_topn_window_mode',
-                'bond_topn_count', 'bond_topn_count_mode',
-                'bond_min1_amount_topn', 'bond_min1_amount_topn_mode',
-                'bond_stop_duration_lt', 'bond_stop_duration_lt_mode',
-                'bond_change_range_min', 'bond_change_range_max', 'bond_change_range_mode',
-                'bond_min1_change_range_min', 'bond_min1_change_range_max', 'bond_min1_change_range_mode',
-                'bond_mkt_slope_2m_min', 'bond_mkt_slope_2m_max',
-                'bond_mkt_slope_5m_min', 'bond_mkt_slope_5m_max',
-                'bond_mkt_slope_15m_min', 'bond_mkt_slope_15m_max',
-                'bond_mkt_vwap_bias_min', 'bond_mkt_vwap_bias_max',
-                'bond_mkt_acceleration_min', 'bond_mkt_acceleration_max',
-            ];
-            
-            let missingStock = requiredStockFields.filter(f => !(f in stockFilters));
-            let missingBond = requiredBondFields.filter(f => !(f in bondFilters));
-            
-            if (missingStock.length > 0) {
-                console.warn('[verifySavedData] 股票缺失字段:', missingStock);
+            // 检查股票过滤器
+            for (const [id, config] of Object.entries(STOCK_PIPELINE)) {
+                const fieldName = 'stock_' + id;
+                const modeFieldName = fieldName + '_mode';
+                
+                // 检查 mode 字段是否存在
+                if (!(modeFieldName in stockFilters)) {
+                    issues.push(`股票 ${id}: 缺少 ${modeFieldName}`);
+                } else {
+                    // 检查 mode 值是否与 PIPELINE 定义一致
+                    const expectedKind = config.kind;
+                    const actualKind = stockFilters[modeFieldName];
+                    if (config.fixed && actualKind !== expectedKind) {
+                        issues.push(`股票 ${id}: fixed=true 但 mode=${actualKind}, 期望 ${expectedKind}`);
+                    }
+                }
             }
-            if (missingBond.length > 0) {
-                console.warn('[verifySavedData] 债券缺失字段:', missingBond);
+            
+            // 检查债券过滤器
+            for (const [id, config] of Object.entries(BOND_PIPELINE)) {
+                const fieldName = 'bond_' + id;
+                const modeFieldName = fieldName + '_mode';
+                
+                // 检查 mode 字段是否存在
+                if (!(modeFieldName in bondFilters)) {
+                    issues.push(`债券 ${id}: 缺少 ${modeFieldName}`);
+                } else {
+                    // 检查 mode 值是否与 PIPELINE 定义一致
+                    const expectedKind = config.kind;
+                    const actualKind = bondFilters[modeFieldName];
+                    if (config.fixed && actualKind !== expectedKind) {
+                        issues.push(`债券 ${id}: fixed=true 但 mode=${actualKind}, 期望 ${expectedKind}`);
+                    }
+                }
             }
-            if (missingStock.length === 0 && missingBond.length === 0) {
+            
+            // 输出验证结果
+            if (issues.length > 0) {
+                console.warn('[verifySavedData] ⚠️ 发现以下问题:');
+                issues.forEach(issue => console.warn('  - ' + issue));
+            } else {
                 console.log('[verifySavedData] ✅ 所有字段验证通过');
+                console.log('[verifySavedData] 股票字段数:', Object.keys(stockFilters).length);
+                console.log('[verifySavedData] 债券字段数:', Object.keys(bondFilters).length);
             }
+            
+            // 输出关键字段值用于调试
+            console.log('[verifySavedData] 关键字段值:');
+            console.log('  stock_topn_industry_mode:', stockFilters.stock_topn_industry_mode);
+            console.log('  stock_topn_sectors_mode:', stockFilters.stock_topn_sectors_mode);
+            console.log('  bond_topn_industry_mode:', bondFilters.bond_topn_industry_mode);
+            console.log('  bond_topn_sectors_mode:', bondFilters.bond_topn_sectors_mode);
         }
         // 读取某控件的持久化值（渲染时用）；无记录返回 undefined
         function getPersistedValue(id) {
