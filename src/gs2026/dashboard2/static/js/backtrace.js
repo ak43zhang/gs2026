@@ -1143,6 +1143,48 @@ async function syncMonitorConditions() {
             }
         }
         
+        // 【强制修复】确保区间条件的 mode 被正确设置（即使 change_range 对象不存在）
+        if (filters.stock) {
+            if (filters.stock.change_range_mode) {
+                const modeEl = document.getElementById('stockChangeRangeMode');
+                if (modeEl) {
+                    modeEl.value = filters.stock.change_range_mode;
+                    console.log(`[syncMonitorConditions][强制修复] 股票 change_range_mode: ${filters.stock.change_range_mode}`);
+                }
+            }
+            if (filters.stock.min1_change_range_mode) {
+                const modeEl = document.getElementById('stockMin1ChangeRangeMode');
+                if (modeEl) {
+                    modeEl.value = filters.stock.min1_change_range_mode;
+                    console.log(`[syncMonitorConditions][强制修复] 股票 min1_change_range_mode: ${filters.stock.min1_change_range_mode}`);
+                }
+            }
+        }
+        
+        if (filters.bond) {
+            if (filters.bond.bond_change_range_mode) {
+                const modeEl = document.getElementById('bondChangeRangeMode');
+                if (modeEl) {
+                    modeEl.value = filters.bond.bond_change_range_mode;
+                    console.log(`[syncMonitorConditions][强制修复] 债券 bond_change_range_mode: ${filters.bond.bond_change_range_mode}`);
+                }
+            }
+            if (filters.bond.bond_min1_change_range_mode) {
+                const modeEl = document.getElementById('bondMin1ChangeRangeMode');
+                if (modeEl) {
+                    modeEl.value = filters.bond.bond_min1_change_range_mode;
+                    console.log(`[syncMonitorConditions][强制修复] 债券 bond_min1_change_range_mode: ${filters.bond.bond_min1_change_range_mode}`);
+                }
+            }
+            if (filters.bond.bond_stop_duration_lt_mode) {
+                const modeEl = document.getElementById('bondStopDurationLtMode');
+                if (modeEl) {
+                    modeEl.value = filters.bond.bond_stop_duration_lt_mode;
+                    console.log(`[syncMonitorConditions][强制修复] 债券 bond_stop_duration_lt_mode: ${filters.bond.bond_stop_duration_lt_mode}`);
+                }
+            }
+        }
+        
         syncStatus.textContent = '✅ 同步成功！';
         syncStatus.style.color = '#4caf50';
         showMessage('监控条件已同步到表单', 'success');
