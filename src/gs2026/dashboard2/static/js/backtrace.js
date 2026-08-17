@@ -986,6 +986,7 @@ async function syncMonitorConditions() {
             // 处理区间条件
             if (filters.stock.change_range) {
                 const range = filters.stock.change_range;
+                console.log(`[syncMonitorConditions] 股票 change_range:`, range);
                 if (range.min !== undefined && range.min !== null) {
                     const minEl = document.getElementById('stockChangeMin');
                     if (minEl) minEl.value = range.min;
@@ -996,12 +997,16 @@ async function syncMonitorConditions() {
                 }
                 if (range.mode) {
                     const modeEl = document.getElementById('stockChangeRangeMode');
-                    if (modeEl) modeEl.value = range.mode;
+                    if (modeEl) {
+                        modeEl.value = range.mode;
+                        console.log(`[syncMonitorConditions] 股票 change_range.mode -> stockChangeRangeMode: ${range.mode}`);
+                    }
                 }
             }
             
             if (filters.stock.min1_change_range) {
                 const range = filters.stock.min1_change_range;
+                console.log(`[syncMonitorConditions] 股票 min1_change_range:`, range);
                 if (range.min !== undefined && range.min !== null) {
                     const minEl = document.getElementById('stockMin1ChangeMin');
                     if (minEl) minEl.value = range.min;
@@ -1012,7 +1017,10 @@ async function syncMonitorConditions() {
                 }
                 if (range.mode) {
                     const modeEl = document.getElementById('stockMin1ChangeRangeMode');
-                    if (modeEl) modeEl.value = range.mode;
+                    if (modeEl) {
+                        modeEl.value = range.mode;
+                        console.log(`[syncMonitorConditions] 股票 min1_change_range.mode -> stockMin1ChangeRangeMode: ${range.mode}`);
+                    }
                 }
             }
         }
