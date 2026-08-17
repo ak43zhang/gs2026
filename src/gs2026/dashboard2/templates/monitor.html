@@ -4143,15 +4143,15 @@
                     stock_net_ratio_gt: getFloatOrNull(state['stock-net-ratio-gt']) || 0,
                     stock_net_ratio_gt_mode: getKind('stock:net_ratio_gt', 'predicate'),
                     
-                    // 涨跌幅区间（完全平铺）
+                    // 涨跌幅区间（完全平铺）- 默认predicate与STOCK_PIPELINE一致
                     stock_change_range_min: getFloatOrNull(state['stock-change-min']),
                     stock_change_range_max: getFloatOrNull(state['stock-change-max']),
-                    stock_change_range_mode: getKind('stock:change_range', 'ranking'),
+                    stock_change_range_mode: getKind('stock:change_range', 'predicate'),
                     
-                    // 1分钟涨幅区间（完全平铺）
+                    // 1分钟涨幅区间（完全平铺）- 默认predicate与STOCK_PIPELINE一致
                     stock_min1_change_range_min: getFloatOrNull(state['stock-min1-change-min']),
                     stock_min1_change_range_max: getFloatOrNull(state['stock-min1-change-max']),
-                    stock_min1_change_range_mode: getKind('stock:min1_change_range', 'ranking'),
+                    stock_min1_change_range_mode: getKind('stock:min1_change_range', 'predicate'),
                 };
                 
                 // ==================== 债券条件（全部加 bond_ 前缀）====================
@@ -4188,15 +4188,15 @@
                     bond_stop_duration_lt: getIntOrZero(state['bond-stop-duration-lt']),
                     bond_stop_duration_lt_mode: getKind('bond:stop_duration_lt', 'ranking'),
                     
-                    // 涨跌幅区间（完全平铺）
+                    // 涨跌幅区间（完全平铺）- 默认predicate与BOND_PIPELINE一致
                     bond_change_range_min: getFloatOrNull(state['bond-change-min']),
                     bond_change_range_max: getFloatOrNull(state['bond-change-max']),
-                    bond_change_range_mode: getKind('bond:change_range', 'ranking'),
+                    bond_change_range_mode: getKind('bond:change_range', 'predicate'),
                     
-                    // 1分钟涨幅区间（完全平铺）
+                    // 1分钟涨幅区间（完全平铺）- 默认predicate与BOND_PIPELINE一致
                     bond_min1_change_range_min: getFloatOrNull(state['bond-min1-change-min']),
                     bond_min1_change_range_max: getFloatOrNull(state['bond-min1-change-max']),
-                    bond_min1_change_range_mode: getKind('bond:min1_change_range', 'ranking'),
+                    bond_min1_change_range_mode: getKind('bond:min1_change_range', 'predicate'),
                     
                     // 大盘指标
                     bond_mkt_slope_2m_min: getFloatOrNull(state['bond-market-slope-2m-min']),
