@@ -4117,31 +4117,15 @@
                     net_ratio_gt: parseFloat(state['stock-net-ratio-gt']) || 0,  // 【新增】主力净额/峰值净额 比值大于N
                 };
                 
-                // 股票涨跌幅区间
-                const stockChangeMin = state['stock-change-min'];
-                const stockChangeMax = state['stock-change-max'];
-                // 【修复】无论是否设置了min/max值，都保存change_range_mode
+                // 股票涨跌幅区间（完全平铺保存）
+                stockFilters.change_range_min = parseFloat(state['stock-change-min']) || null;
+                stockFilters.change_range_max = parseFloat(state['stock-change-max']) || null;
                 stockFilters.change_range_mode = kindOverride['stock:change_range'] || 'ranking';
-                if (stockChangeMin || stockChangeMax) {
-                    stockFilters.change_range = {
-                        min: stockChangeMin ? parseFloat(stockChangeMin) : null,
-                        max: stockChangeMax ? parseFloat(stockChangeMax) : null,
-                        mode: kindOverride['stock:change_range'] || 'ranking'  // 【修复】修正键名
-                    };
-                }
                 
-                // 股票1分钟涨幅区间
-                const stockMin1ChangeMin = state['stock-min1-change-min'];
-                const stockMin1ChangeMax = state['stock-min1-change-max'];
-                // 【修复】无论是否设置了min/max值，都保存min1_change_range_mode
+                // 股票1分钟涨幅区间（完全平铺保存）
+                stockFilters.min1_change_range_min = parseFloat(state['stock-min1-change-min']) || null;
+                stockFilters.min1_change_range_max = parseFloat(state['stock-min1-change-max']) || null;
                 stockFilters.min1_change_range_mode = kindOverride['stock:min1_change_range'] || 'ranking';
-                if (stockMin1ChangeMin || stockMin1ChangeMax) {
-                    stockFilters.min1_change_range = {
-                        min: stockMin1ChangeMin ? parseFloat(stockMin1ChangeMin) : null,
-                        max: stockMin1ChangeMax ? parseFloat(stockMin1ChangeMax) : null,
-                        mode: kindOverride['stock:min1_change_range'] || 'ranking'  // 【修复】修正键名
-                    };
-                }
                 
                 const bondFilters = {
                     // 【新增】大盘条件
@@ -4164,31 +4148,15 @@
                     bond_stop_duration_lt_mode: kindOverride['bond:stop_duration_lt'] || 'ranking',  // 【修复】修正键名
                 };
                 
-                // 债券涨跌幅区间
-                const bondChangeMin = state['bond-change-min'];
-                const bondChangeMax = state['bond-change-max'];
-                // 【修复】无论是否设置了min/max值，都保存bond_change_range_mode
+                // 债券涨跌幅区间（完全平铺保存）
+                bondFilters.bond_change_range_min = parseFloat(state['bond-change-min']) || null;
+                bondFilters.bond_change_range_max = parseFloat(state['bond-change-max']) || null;
                 bondFilters.bond_change_range_mode = kindOverride['bond:change_range'] || 'ranking';
-                if (bondChangeMin || bondChangeMax) {
-                    bondFilters.bond_change_range = {
-                        min: bondChangeMin ? parseFloat(bondChangeMin) : null,
-                        max: bondChangeMax ? parseFloat(bondChangeMax) : null,
-                        mode: kindOverride['bond:change_range'] || 'ranking'  // 【修复】修正键名
-                    };
-                }
                 
-                // 债券1分钟涨幅区间
-                const bondMin1ChangeMin = state['bond-min1-change-min'];
-                const bondMin1ChangeMax = state['bond-min1-change-max'];
-                // 【修复】无论是否设置了min/max值，都保存bond_min1_change_range_mode
+                // 债券1分钟涨幅区间（完全平铺保存）
+                bondFilters.bond_min1_change_range_min = parseFloat(state['bond-min1-change-min']) || null;
+                bondFilters.bond_min1_change_range_max = parseFloat(state['bond-min1-change-max']) || null;
                 bondFilters.bond_min1_change_range_mode = kindOverride['bond:min1_change_range'] || 'ranking';
-                if (bondMin1ChangeMin || bondMin1ChangeMax) {
-                    bondFilters.bond_min1_change_range = {
-                        min: bondMin1ChangeMin ? parseFloat(bondMin1ChangeMin) : null,
-                        max: bondMin1ChangeMax ? parseFloat(bondMin1ChangeMax) : null,
-                        mode: kindOverride['bond:min1_change_range'] || 'ranking'  // 【修复】修正键名
-                    };
-                }
                 
                 // 【新增】债券大盘条件（五个指标，区间模式）- 同步到回溯
                 const getFloatOrNull = (val) => {
