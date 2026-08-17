@@ -4093,7 +4093,8 @@
                 
                 // 【关键修复】从 _kindOverride 读取过滤器类型（排行/谓词）
                 // _kindOverride 的 key 格式为 'stock:filterId' 或 'bond:filterId'
-                const kindOverride = loadKindOverride();
+                // 【修复】直接使用内存中的 _kindOverride，避免从 localStorage 重新读取可能拿到旧值
+                const kindOverride = _kindOverride || loadKindOverride();
                 
                 const stockFilters = {
                     // 【新增】大盘条件
