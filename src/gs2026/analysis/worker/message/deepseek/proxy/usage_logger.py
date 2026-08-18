@@ -47,12 +47,16 @@ class ProxyUsageLogger:
         """懒初始化数据库引擎"""
         if self._engine is None:
             if self._db_url is None:
-                # 尝试从项目配置读取
+                # 尝试从项目配置读取（统一走 config_util：环境变量 > settings.yaml > 默认）
                 try:
-                    import sys
-                    sys.path.insert(0, r'F:\pyworkspace2026\gs2026\src')
-                    from gs2026.common import config_util
-                    self._db_url = config_util.get_config("common.url")
+                    from gs2026.utils import config_util
+                    self._db_url = config_util.get_config("common.url") or (
+                        f"mysql+pymysql://{config_util.get_config('mysql.user', 'root')}:"
+                        f"{config_util.get_config('mysql.password', '123456')}@"
+                        f"{config_util.get_config('mysql.host', '192.168.0.102')}:"
+                        f"{config_util.get_config('mysql.port', 3306)}/"
+                        f"{config_util.get_config('mysql.database', 'gs')}"
+                    )
                 except Exception:
                     self._db_url = 'mysql+pymysql://root:123456@192.168.0.102:3306/gs'
             try:

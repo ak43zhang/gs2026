@@ -3,8 +3,9 @@
 """
 import os
 import re
+from pathlib import Path
 
-BASE_DIR = r"F:\pyworkspace2026\gs2026\src\gs2026"
+BASE_DIR = str(Path(__file__).resolve().parents[1])  # tools -> gs2026
 
 # 需要修改的文件列表（相对于BASE_DIR）
 FILES_TO_MODIFY = [

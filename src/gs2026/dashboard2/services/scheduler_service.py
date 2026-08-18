@@ -19,7 +19,7 @@ from apscheduler.triggers.date import DateTrigger
 from apscheduler.events import EVENT_JOB_EXECUTED, EVENT_JOB_ERROR
 
 import mysql.connector
-from gs2026.utils import mysql_util, log_util
+from gs2026.utils import mysql_util, log_util, config_util
 
 logger = log_util.setup_logger(__name__)
 
@@ -390,7 +390,7 @@ class SchedulerService:
         """执行脚本任务（环境变量传递参数）"""
         script_path = config.get('script_path')
         python_exe = config.get('python_exe', 'python')
-        work_dir = config.get('work_dir', 'F:/pyworkspace2026/gs2026')
+        work_dir = config.get('work_dir', str(config_util.get_project_root()))
         params_config = config.get('params', {})
 
         # 获取执行参数
@@ -506,7 +506,7 @@ class SchedulerService:
         script_path = config.get('script_path')
         function_name = config.get('function', 'main')
         params = config.get('params', {})
-        working_dir = config.get('working_dir', 'F:/pyworkspace2026/gs2026')
+        working_dir = config.get('working_dir', str(config_util.get_project_root()))
         timeout = config.get('timeout', 3600)
         
         # 处理日期参数

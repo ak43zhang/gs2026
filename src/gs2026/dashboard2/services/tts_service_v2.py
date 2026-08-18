@@ -16,6 +16,12 @@ from typing import Optional, Dict, List
 import asyncio
 import json
 import hashlib
+
+
+def _tts_base_cache_dir() -> Path:
+    """TTS 缓存根目录（配置优先，换机改 settings.yaml paths.report_root）"""
+    from gs2026.utils import config_util
+    return Path(config_util.get_config('paths.report_root', 'G:/report')) / '.tts_cache'
 import shutil
 
 logger = logging.getLogger(__name__)
@@ -50,7 +56,7 @@ class TTSServiceV2:
         Args:
             base_cache_dir: Base directory for all caches
         """
-        self.base_cache_dir = base_cache_dir or Path("G:/report/.tts_cache")
+        self.base_cache_dir = base_cache_dir or _tts_base_cache_dir()
         self.base_cache_dir.mkdir(parents=True, exist_ok=True)
         
         # 创建子目录结构

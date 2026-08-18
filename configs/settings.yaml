@@ -45,6 +45,11 @@ mysql:
     password: "123456"
     database: "gs"
 
+# 路径配置（换电脑时改这里，避免代码里写死盘符）
+paths:
+    # 报告输出根目录（PDF报告、智能报告、TTS缓存等）
+    report_root: "G:/report"
+
 # Dashboard 配置
 dashboard:
     host: "0.0.0.0"

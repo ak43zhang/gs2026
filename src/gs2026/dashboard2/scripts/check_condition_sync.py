@@ -6,9 +6,10 @@ import re
 import sys
 from pathlib import Path
 
-# 文件路径
-FRONTEND_FILE = Path(r'F:\pyworkspace2026\gs2026\src\gs2026\dashboard2\templates\monitor.html')
-BACKEND_FILE = Path(r'F:\pyworkspace2026\gs2026\src\gs2026\dashboard2\routes\backtest_worker.py')
+# 文件路径（基于本文件位置定位：scripts -> dashboard2）
+_DASHBOARD2 = Path(__file__).resolve().parents[1]
+FRONTEND_FILE = _DASHBOARD2 / 'templates' / 'monitor.html'
+BACKEND_FILE = _DASHBOARD2 / 'routes' / 'backtest_worker.py'
 
 def parse_frontend_conditions():
     """解析前端 BP_CONDITIONS"""

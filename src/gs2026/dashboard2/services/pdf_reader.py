@@ -63,7 +63,10 @@ class PDFReaderService:
     ]
     
     def __init__(self, cache_dir: Path = None):
-        self.cache_dir = cache_dir or Path("G:/report/.tts_cache")
+        if cache_dir is None:
+            from gs2026.utils import config_util
+            cache_dir = Path(config_util.get_config('paths.report_root', 'G:/report')) / '.tts_cache'
+        self.cache_dir = cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.config = self.DEFAULT_CONFIG.copy()
     

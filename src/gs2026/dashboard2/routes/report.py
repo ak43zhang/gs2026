@@ -829,7 +829,7 @@ def get_doc_content():
         if '..' in file_path or file_path.startswith('/') or file_path.startswith('\\'):
             return jsonify({"success": False, "error": "非法路径"}), 403
         
-        full_path = Path("G:/report") / file_path
+        full_path = Path(ReportService.REPORT_ROOT) / file_path
         
         if not full_path.exists() or not full_path.is_file():
             return jsonify({"success": False, "error": "文件不存在"}), 404

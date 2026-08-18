@@ -37,7 +37,10 @@ class ProcessManager(ProcessManagerWithMonitor):
         
         # 项目根目录
         self.project_root = Path(__file__).parent.parent.parent.parent.parent
-        self.python_exe = r"F:\python312\python.exe"
+        # Python 解释器：配置优先，默认用当前运行的解释器（跨机可移植）
+        import sys as _sys
+        from gs2026.utils import config_util as _cfg
+        self.python_exe = _cfg.get_config('common.python_exe', _sys.executable)
         
         # monitor 目录
         self.monitor_dir = self.project_root / "src" / "gs2026" / "monitor"

@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-JSON_CONFIG = Path(r'F:\pyworkspace2026\gs2026\src\gs2026\dashboard2\config\bp_conditions.json')
+JSON_CONFIG = Path(__file__).resolve().parents[1] / 'config' / 'bp_conditions.json'
 
 def main():
     # 提取后端 IDs from JSON

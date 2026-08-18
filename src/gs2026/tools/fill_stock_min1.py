@@ -23,7 +23,9 @@
   python fill_stock_min1.py monitor_gp_sssj_20260810 all run
 """
 import sys
-sys.path.insert(0, r'F:\pyworkspace2026\gs2026\src')
+from pathlib import Path
+# 项目 src 目录（基于本文件位置定位：tools -> gs2026 -> src）
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import warnings
 warnings.filterwarnings('ignore')
 from gs2026.utils.config_util import get_engine

@@ -22,7 +22,7 @@ from gs2026.analysis.worker.message.prompts import GLOBAL_MARKET_ANALYSIS_PROMPT
 class SmartReportService:
     """智能报告生成服务"""
 
-    REPORT_DIR = Path("G:/report/智能报告")
+    REPORT_DIR = Path(config_util.get_config('paths.report_root', 'G:/report')) / "智能报告"
     REPORT_LIMITS = {
         'domain': 60,      # 领域分析条数
         'news': 30,        # 新闻分析条数

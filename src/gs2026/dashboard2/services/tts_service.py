@@ -34,13 +34,16 @@ class TTSService:
     DEFAULT_SPEED = 1.0
     
     def __init__(self, cache_dir: Path = None):
-        self.cache_dir = cache_dir or Path("G:/report/.tts_cache/audio")
+        from gs2026.utils import config_util
+        _report_root = config_util.get_config('paths.report_root', 'G:/report')
+        _tts_cache = Path(_report_root) / '.tts_cache'
+        self.cache_dir = cache_dir or (_tts_cache / 'audio')
         self.cache_dir.mkdir(parents=True, exist_ok=True)
-        self.metadata_dir = cache_dir or Path("G:/report/.tts_cache")
+        self.metadata_dir = cache_dir or _tts_cache
         self.metadata_dir.mkdir(parents=True, exist_ok=True)
         
         # PDF独立的缓存目录
-        self.pdf_cache_dir = Path("G:/report/.tts_cache/by_pdf")
+        self.pdf_cache_dir = _tts_cache / 'by_pdf'
         self.pdf_cache_dir.mkdir(parents=True, exist_ok=True)
     
     def _get_pdf_hash(self, pdf_path: Path) -> str:

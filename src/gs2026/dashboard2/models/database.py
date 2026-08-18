@@ -6,21 +6,28 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, scoped_session
 from sqlalchemy.pool import QueuePool
 
-# 数据库配置
+from gs2026.utils import config_util
+
+# 数据库配置（统一走 config_util：环境变量 > settings.yaml > 默认值）
+_mysql_host = config_util.get_config('mysql.host', '192.168.0.102')
+_mysql_port = int(config_util.get_config('mysql.port', 3306))
+_mysql_user = config_util.get_config('mysql.user', 'root')
+_mysql_password = config_util.get_config('mysql.password', '123456')
+
 DATABASE_CONFIG = {
     'gs': {
-        'host': '192.168.0.102',
-        'port': 3306,
-        'database': 'gs',
-        'user': 'root',
-        'password': '123456'
+        'host': _mysql_host,
+        'port': _mysql_port,
+        'database': config_util.get_config('mysql.database', 'gs'),
+        'user': _mysql_user,
+        'password': _mysql_password
     },
     'gs_platform': {
-        'host': '192.168.0.102',
-        'port': 3306,
-        'database': 'gs_platform',
-        'user': 'root',
-        'password': '123456'
+        'host': _mysql_host,
+        'port': _mysql_port,
+        'database': config_util.get_config('mysql.database_platform', 'gs_platform'),
+        'user': _mysql_user,
+        'password': _mysql_password
     }
 }
 

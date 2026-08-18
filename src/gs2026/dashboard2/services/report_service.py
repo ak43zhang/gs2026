@@ -7,14 +7,16 @@ from datetime import datetime
 from typing import List, Dict, Optional
 import logging
 
+from gs2026.utils import config_util
+
 logger = logging.getLogger(__name__)
 
 
 class ReportService:
     """Report service - scan and manage reports from file system"""
     
-    # Root directory for all reports
-    REPORT_ROOT = Path("G:/report")
+    # Root directory for all reports（配置优先，换机改 settings.yaml paths.report_root）
+    REPORT_ROOT = Path(config_util.get_config('paths.report_root', 'G:/report'))
     
     def __init__(self):
         self.root = self.REPORT_ROOT
