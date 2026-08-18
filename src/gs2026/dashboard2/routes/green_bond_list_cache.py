@@ -72,7 +72,7 @@ def update_green_bond_list_cache(date_str: str = None) -> dict:
             # 批量添加到Set
             codes = df['code'].astype(str).str.zfill(6).tolist()
             client.sadd(set_key, *codes)
-            client.expire(set_key, 7 * 24 * 3600)  # 7天过期
+            client.expire(set_key, 24 * 3600)  # 1天过期（绿名单仅当天有效）
         
         # 同时保存DataFrame格式（兼容旧代码）
         redis_util.save_dataframe_to_redis_dict(df, REDIS_KEY)

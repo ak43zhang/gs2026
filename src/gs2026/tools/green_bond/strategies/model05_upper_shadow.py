@@ -25,7 +25,7 @@ class Model05UpperShadow(GreenBondStrategy):
     name = "顶点上引线（窗口最高价格日为长上影线）"
     params = {
         "lookback_days": 10,       # 回看交易日窗口（可配，默认10）
-        "max_days_to_peak": 4,     # 最高价格日距分析日 < 4 个交易日（0/1/2/3 命中）
+        "max_days_to_peak": 2,     # 最高价格日距分析日 < 2 个交易日（0/1 命中）
         "min_zgzf": 5.0,           # 最高涨幅门槛：zgzf > 5%
         "_full_mode_behavior": "rebuild",  # 全量重算清空重建（与 model1/2/4 一致）
     }
