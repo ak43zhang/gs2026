@@ -2078,13 +2078,29 @@ def get_bond_ranking():
 
         try:
 
-            from gs2026.dashboard2.routes.green_bond_list_cache import get_green_set_for_date
+            from gs2026.dashboard2.routes.green_bond_list_cache import get_green_set_for_date_v2
 
-            green_bond_list = get_green_set_for_date(actual_date)
+            green_bond_list, green_status = get_green_set_for_date_v2(actual_date)
 
-            for item in data:
+            if green_status == 'error':
 
-                item['is_green'] = item.get('code', '') in green_bond_list
+                # 查询出错：不标记绿名单（避免误标所有债券为非绿），前端可提示重试
+
+                logger.warning(f"绿名单查询出错，跳过标记: date={actual_date}")
+
+                for item in data:
+
+                    item['is_green'] = False
+
+                    item['green_status'] = 'error'
+
+            else:
+
+                for item in data:
+
+                    item['is_green'] = item.get('code', '') in green_bond_list
+
+                    item['green_status'] = green_status
 
         except Exception as e:
 
@@ -2093,6 +2109,8 @@ def get_bond_ranking():
             for item in data:
 
                 item['is_green'] = False
+
+                item['green_status'] = 'error'
 
 
 
@@ -2285,13 +2303,27 @@ def get_ranking_at_time(asset_type):
 
             try:
 
-                from gs2026.dashboard2.routes.green_bond_list_cache import get_green_set_for_date
+                from gs2026.dashboard2.routes.green_bond_list_cache import get_green_set_for_date_v2
 
-                green_bond_list = get_green_set_for_date(actual_date)
+                green_bond_list, green_status = get_green_set_for_date_v2(actual_date)
 
-                for item in data:
+                if green_status == 'error':
 
-                    item['is_green'] = item.get('code', '') in green_bond_list
+                    logger.warning(f"at-time绿名单查询出错，跳过标记: date={actual_date}")
+
+                    for item in data:
+
+                        item['is_green'] = False
+
+                        item['green_status'] = 'error'
+
+                else:
+
+                    for item in data:
+
+                        item['is_green'] = item.get('code', '') in green_bond_list
+
+                        item['green_status'] = green_status
 
             except Exception as e:
 
@@ -2300,6 +2332,8 @@ def get_ranking_at_time(asset_type):
                 for item in data:
 
                     item['is_green'] = False
+
+                    item['green_status'] = 'error'
 
 
 

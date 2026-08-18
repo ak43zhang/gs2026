@@ -1462,6 +1462,15 @@
             return result;
         }
 
+        // 【历史模式统一判断】满足任一即为历史模式：
+        //   1) 选择了历史日期(date-picker 非今天)
+        //   2) 非实时(_isLive=false，如拖动了时间轴)
+        //   3) 固定了某个时间点(_userFixedTime)
+        // 历史模式下数据固定不动，只有移动日期/时间轴(onTimelineChangeV5)才重新加载。
+        function isHistoryMode() {
+            return !window._isLive || !!getSelectedDate() || !!window._userFixedTime;
+        }
+
         function resetToToday() {
             const p = document.getElementById('date-picker'), d = new Date();
             p.value = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -1585,9 +1594,10 @@
         }
 
         function startAutoRefresh() {
-            // 历史日期不启动自动刷新（数据不变）
-            if (getSelectedDate()) {
-                console.log('[AutoRefresh] 历史日期，不启动自动刷新');
+            // 【问题1修复】历史模式不启动自动刷新（数据固定不变）
+            // 用统一的 isHistoryMode() 覆盖：历史日期 / 非实时 / 固定时间点
+            if (isHistoryMode()) {
+                console.log('[AutoRefresh] 历史模式，不启动自动刷新');
                 return;
             }
             stopAutoRefresh();
@@ -1642,25 +1652,24 @@
             // 页面可见：根据状态决定加载方式
             // 【修复】先确保空表头骨架存在（盘前/集合竞价时段 loadAllData 不渲染排行）
             initRankingHeaders();
-            // 【修复】优先检查 _userFixedTime，确保固定时间后数据不刷新
-            if (_userFixedTime) {
-                console.log('[LazyLoad] 恢复固定时间数据:', _userFixedTime);
-                loadAllData(_userFixedTime);
-            } else if (_isLive) {
+
+            // 【问题1修复】历史模式：切回前台保持数据不动（数据已固定，只有移动日期/时间轴才刷新）
+            if (isHistoryMode()) {
+                console.log('[LazyLoad] 历史模式，切回前台保持数据不变（不重新加载）');
+                return;
+            }
+
+            // 以下均为实时模式（当日、未固定时间、_isLive）
+            if (_isLive) {
                 // 实时模式：正常刷新
                 console.log('[LazyLoad] Resuming live refresh');
                 loadAllData();
                 startAutoRefresh();
-            } else if (!getSelectedDate()) {
-                // 【修复】当日但未固定时间：加载最新数据（启动自动刷新）
+            } else {
+                // 当日但未固定时间：加载最新数据（启动自动刷新）
                 console.log('[LazyLoad] 当日实时模式，加载最新数据');
                 loadAllData();
                 startAutoRefresh();
-            } else {
-                // 历史日期但未固定时间：加载最后一个时间点
-                const lastTime = _timestamps.length > 0 ? _timestamps[_timestamps.length - 1] : null;
-                console.log('[LazyLoad] 历史日期加载最后时间点:', lastTime);
-                if (lastTime) loadAllData(lastTime);
             }
         }
 
@@ -9798,6 +9807,9 @@
                     stockData = runPipeline(STOCK_PIPELINE, stockData);
                     bondData = runPipeline(BOND_PIPELINE, bondData);
                 } else if (mode === 'all') {
+                    // 【设计说明】"全部"模式：股债均全量展示，不走 runPipeline 过滤。
+                    // 这是刻意设计——该模式用于查看全市场原始排行，过滤仅在 default/全债 模式生效。
+                    // 若未来需要为"全部"模式加过滤，在此处补 runPipeline(STOCK_PIPELINE/BOND_PIPELINE) 即可。
                     const [stockRes, bondRes] = await Promise.all([
                         fetch(`/api/monitor/attack-ranking/stock?limit=0${timeStr ? '&time=' + timeStr : ''}${getSelectedDate() ? '&date=' + getSelectedDate() : ''}`),
                         fetch(`/api/monitor/attack-ranking/bond/at-time?time=${timeStr || ''}${getSelectedDate() ? '&date=' + getSelectedDate() : ''}`)
@@ -9807,6 +9819,9 @@
                     stockData = stockR.success ? (stockR.data || []) : [];
                     bondData = bondR.success ? (bondR.data || []) : [];
                 } else if (mode === 'bond') {
+                    // 【设计说明】"仅债"模式：只按 bond_code 存在与否筛选（有对应转债的股票），
+                    // 不走 runPipeline 业务过滤——全量展示所有有转债的标的。此为刻意设计。
+                    // 若未来需要过滤，在此处补 runPipeline 即可。
                     const [stockRes, bondRes] = await Promise.all([
                         fetch(`/api/monitor/attack-ranking/stock?limit=0${timeStr ? '&time=' + timeStr : ''}${getSelectedDate() ? '&date=' + getSelectedDate() : ''}`),
                         fetch(`/api/monitor/attack-ranking/bond/at-time?time=${timeStr || ''}${getSelectedDate() ? '&date=' + getSelectedDate() : ''}`)
