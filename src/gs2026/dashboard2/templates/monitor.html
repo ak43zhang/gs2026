@@ -7320,18 +7320,14 @@
             const seq = ++_bondKlineReqSeq;   // 记录本次请求序号
             try {
                 const end = getSelectedDate() || '';   // 历史回看：看某天的日K
-                console.log('[日K] 加载请求:', bondCode, 'end=', end, 'isLive=', window._isLive);  // 【调试日志】
                 const url = `/api/monitor/kline/bond/${bondCode}?n=120${end ? '&end=' + end : ''}`;
                 const resp = await fetch(url);
                 const result = await resp.json();
-                console.log('[日K] 响应:', result.success, 'count=', result.count, 'data长度=', result.data?.length);  // 【调试日志】
                 // 防竞态：若期间又悬停了别的行，丢弃旧响应
                 if (seq !== _bondKlineReqSeq) return;
                 if (result.success && result.data && result.data.length) {
-                    console.log('[日K] 渲染图表, 首根日期:', result.data[0]?.date, '末根:', result.data[result.data.length-1]?.date);  // 【调试日志】
                     renderBondKlineChart(result.data);
                 } else {
-                    console.warn('[日K] 无数据或失败:', result);  // 【调试日志】
                     // 无数据：清空日K图（不报错，静默）
                     if (_bondKlineChart) _bondKlineChart.clear();
                 }
@@ -7342,13 +7338,11 @@
         }
 
         function renderBondKlineChart(data) {
-            console.log('[日K] 渲染开始, 数据长度:', data?.length, '首根:', data?.[0]?.date, '末根:', data?.[data?.length-1]?.date);  // 【调试日志】
             const dom = document.getElementById('bond-kline-chart');
-            if (!dom) { console.error('[日K] 错误: bond-kline-chart 元素不存在!'); return; }  // 【调试日志】
+            if (!dom) return;
             if (!_bondKlineChart) {
                 // 关闭动画，避免悬停切换时的重绘卡顿；渲染更跟手
                 _bondKlineChart = echarts.init(dom, null, { renderer: 'canvas' });
-                console.log('[日K] ECharts实例创建');  // 【调试日志】
             }
 
             const dates = data.map(k => k.date);

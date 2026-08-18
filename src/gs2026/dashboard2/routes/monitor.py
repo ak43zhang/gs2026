@@ -2628,10 +2628,17 @@ def get_chart_data(bond_code, stock_code):
 
 # ==================== 债券日K线（直查 data_bond_daily_ods，含均线）====================
 # 日K进程内 LRU 缓存：历史日期K线不变可长缓存；当日盘中会变用短TTL
-_bond_kline_cache = {}       # {(code, end, n): (data, ts)}
+_bond_kline_cache = {}       # {(code, end, n): (data, ts, ttl)}
 _KLINE_CACHE_TTL_HISTORY = 3600   # 历史日期：1小时
 _KLINE_CACHE_TTL_TODAY = 60       # 当日：60秒（盘中K线仍在变）
 _KLINE_CACHE_MAX = 300            # 最多缓存 (券,日,根数) 组合
+
+
+def clear_bond_kline_cache():
+    """清空日K缓存（用于调试或数据更新后）"""
+    global _bond_kline_cache
+    _bond_kline_cache.clear()
+    print('[日K缓存] 已清空')
 
 
 def _get_bond_daily_kline(bond_code: str, end_date: str = None, n: int = 120):
@@ -2683,11 +2690,18 @@ def _get_bond_daily_kline(bond_code: str, end_date: str = None, n: int = 120):
         data = []
     else:
         df = df.iloc[::-1].reset_index(drop=True)  # 倒序→时间升序
-        # 日期转字符串，数值转 float/None（JSON 友好 + 前端直接用）
+        # 日期转字符串
         df['date'] = df['date'].astype(str)
-        for col in ['open', 'high', 'low', 'close', 'volume', 'ma5', 'ma10', 'ma20', 'ma60', 'pre_close', 'change_pct']:
+        # 数值列：NaN/inf 转 None（JSON 友好）
+        num_cols = ['open', 'high', 'low', 'close', 'volume', 'ma5', 'ma10', 'ma20', 'ma60', 'pre_close', 'change_pct']
+        for col in num_cols:
             if col in df.columns:
                 df[col] = pd.to_numeric(df[col], errors='coerce')
+                # 关键：NaN/inf 转 None，确保 JSON 序列化正确
+                df[col] = df[col].replace({float('nan'): None, float('inf'): None, float('-inf'): None})
+                df[col] = df[col].where(pd.notna(df[col]), None)
+        # 最终确保所有 NaN 都被替换（包括其他可能的列）
+        df = df.replace({float('nan'): None, float('inf'): None, float('-inf'): None})
         data = df.where(pd.notna(df), None).to_dict('records')
 
     # 写缓存（LRU 淘汰最老）
