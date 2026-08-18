@@ -511,13 +511,32 @@ def _calc_slope(buf):
     return (n * sum_xy - sum_x * sum_y) / denom
 
 
+def _mysql_table_exists(engine, table_name: str) -> bool:
+    """判断 MySQL 表是否存在（用于区分"当天首次开盘"与"盘中重启恢复"）。
+
+    首次开盘时当天数据表尚未创建（需先写入才建表），此时恢复查询必然失败，
+    属正常现象，不应报 WARNING。用本函数预判可静默跳过恢复。
+    """
+    try:
+        from sqlalchemy import inspect
+        return inspect(engine).has_table(table_name)
+    except Exception:
+        # 判断失败时保守返回 True，让原恢复逻辑照常执行（异常仍被其 try/except 兜底）
+        return True
+
+
 def _recover_indicators(engine, date):
     """ONE-TIME启动恢复peak_vol和high_distance"""
     global _peak_vol_state, _high_state, _indicator_recovered
     if _indicator_recovered:
         return
+    table = f"monitor_zq_sssj_{date}"
+    # 【方案2】首次开盘表未建 → 静默从0累积（正常场景，不报警告）
+    if not _mysql_table_exists(engine, table):
+        _indicator_recovered = True
+        logger.info(f"[indicators] 首次开盘无历史表 {table}，从0累积（正常）")
+        return
     try:
-        table = f"monitor_zq_sssj_{date}"
         sql = sa_text(f"""
             SELECT bond_code, MAX(amount) as max_amt, MAX(change_pct) as max_cpct
             FROM {table}
@@ -2039,14 +2058,19 @@ def deal_zq_works(loop_start):
     global _bond_tick_diff, _prev_bond_tick_diff_date
     if date_str != _prev_bond_tick_diff_date:
         _bond_tick_diff = 0
-        try:
-            with engine.connect() as conn:
-                row = conn.execute(sa_text(f"SELECT tick_diff FROM monitor_zq_apqd_{date_str} ORDER BY time DESC LIMIT 1")).fetchone()
-                if row and row[0] is not None:
-                    _bond_tick_diff = int(row[0])
-                    msac.logger.info(f"[债券大盘涨跌差] 从MySQL恢复: {_bond_tick_diff}")
-        except Exception as e:
-            msac.logger.warning(f"[债券大盘涨跌差] MySQL恢复失败(归零): {e}")
+        apqd_recover_table = f"monitor_zq_apqd_{date_str}"
+        # 【方案2】首次开盘表未建 → 静默归零累积（正常场景，不报警告）
+        if not _mysql_table_exists(engine, apqd_recover_table):
+            msac.logger.info(f"[债券大盘涨跌差] 首次开盘无历史表 {apqd_recover_table}，从0累积（正常）")
+        else:
+            try:
+                with engine.connect() as conn:
+                    row = conn.execute(sa_text(f"SELECT tick_diff FROM {apqd_recover_table} ORDER BY time DESC LIMIT 1")).fetchone()
+                    if row and row[0] is not None:
+                        _bond_tick_diff = int(row[0])
+                        msac.logger.info(f"[债券大盘涨跌差] 从MySQL恢复: {_bond_tick_diff}")
+            except Exception as e:
+                msac.logger.warning(f"[债券大盘涨跌差] MySQL恢复失败(归零): {e}")
         _prev_bond_tick_diff_date = date_str
 
     # 【新增】首次设置快照engine（幂等，供中间状态持久化/恢复用）
