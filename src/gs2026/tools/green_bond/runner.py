@@ -41,8 +41,11 @@ from gs2026.utils import log_util
 
 logger = log_util.setup_logger(__file__)
 
-# 窗口指标最多回看的交易日数（prev2 需要向前 2 日，留足缓冲）
-WINDOW_LOOKBACK_DAYS = 10
+# 窗口指标最多回看的交易日数
+# - model1/2 prev2 需向前2日
+# - model4/5 滑动窗口需向前 lookback_days（model5默认10）
+# 取足够大的缓冲，覆盖所有窗口型策略
+WINDOW_LOOKBACK_DAYS = 25
 
 
 def override_strategy_params(model: str, params: Dict[str, Any]) -> bool:
@@ -186,45 +189,40 @@ def generate(mode: str = "full", start: str = None, end: str = None) -> dict:
     else:
         merged = pd.concat(parts, ignore_index=True)
 
-    # 分离模式1/2、模式3、模式4
-    merged_12 = merged[merged["model"].isin(["1", "2"])].copy()
+    # 分离：下一交易日映射型(model 1/2/4/5) 与 快照型(model 3)
+    NEXT_DAY_MODELS = ["1", "2", "4", "5"]
+    merged_next = merged[merged["model"].isin(NEXT_DAY_MODELS)].copy()
     merged_3 = merged[merged["model"] == "3"].copy()
-    merged_4 = merged[merged["model"] == "4"].copy()
 
-    # 模式1/2：映射 buy_date = trigger_date 的下一个交易日
-    if not merged_12.empty:
-        merged_12["buy_date"] = ctx.calendar.map_next(merged_12["trigger_date"])
-        before = len(merged_12)
-        merged_12 = merged_12[merged_12["buy_date"].notna()].copy()
-        logger.info(f"模式1/2 映射 buy_date 后: {len(merged_12)} 条 (丢弃无下一交易日 {before - len(merged_12)} 条)")
-    
-    # 模式3：buy_date = 模式1/2的最新 buy_date（即今天）
+    # 模式1/2/4/5：buy_date = trigger_date 的下一个交易日（统一映射）
+    if not merged_next.empty:
+        merged_next["buy_date"] = ctx.calendar.map_next(merged_next["trigger_date"])
+        before = len(merged_next)
+        merged_next = merged_next[merged_next["buy_date"].notna()].copy()
+        dropped = before - len(merged_next)
+        logger.info(f"模式{NEXT_DAY_MODELS} 映射 buy_date 后: {len(merged_next)} 条 (丢弃无下一交易日 {dropped} 条)")
+        for m in NEXT_DAY_MODELS:
+            cnt = int((merged_next["model"] == m).sum())
+            if cnt:
+                logger.info(f"    模式{m}: {cnt} 条")
+
+    # 模式3：buy_date = 模式1/2/4/5的最新 buy_date（即今天）；无则用今天的下一交易日
     if not merged_3.empty:
-        if not merged_12.empty:
-            latest_buy_date = merged_12["buy_date"].max()
+        if not merged_next.empty:
+            latest_buy_date = merged_next["buy_date"].max()
             merged_3["buy_date"] = latest_buy_date
-            logger.info(f"模式3 buy_date = 模式1/2最新日期: {latest_buy_date}")
+            logger.info(f"模式3 buy_date = 其他模式最新日期: {latest_buy_date}")
         else:
-            # 模式1/2无数据，用今天的下一交易日（即明天）
             today_str = datetime.now().strftime("%Y-%m-%d")
             merged_3["buy_date"] = ctx.calendar.map_next([today_str] * len(merged_3))
-            logger.info(f"模式1/2无数据，模式3 buy_date = 明天")
-
-    # 模式4：buy_date = trigger_date 的下一个交易日（同模式1/2）
-    if not merged_4.empty:
-        merged_4["buy_date"] = ctx.calendar.map_next(merged_4["trigger_date"])
-        before = len(merged_4)
-        merged_4 = merged_4[merged_4["buy_date"].notna()].copy()
-        logger.info(f"模式4 映射 buy_date 后: {len(merged_4)} 条 (丢弃无下一交易日 {before - len(merged_4)} 条)")
+            logger.info(f"其他模式无数据，模式3 buy_date = 明天")
 
     # 合并回总表
     parts_to_merge = []
-    if not merged_12.empty:
-        parts_to_merge.append(merged_12)
+    if not merged_next.empty:
+        parts_to_merge.append(merged_next)
     if not merged_3.empty:
         parts_to_merge.append(merged_3)
-    if not merged_4.empty:
-        parts_to_merge.append(merged_4)
     merged = pd.concat(parts_to_merge, ignore_index=True) if parts_to_merge else merged
 
     # 格式化 buy_date，不再去重（保留所有 model）
