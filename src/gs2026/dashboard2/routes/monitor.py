@@ -5144,7 +5144,25 @@ def _get_all_bonds_from_sssj(date, time_str, limit=500):
     except Exception as e:
         print(f"[AllBond] 债券上攻数据补充失败: {e}")
     
-    # 5. 排序（按涨跌幅降序）并限制条数
+    # 6. 绿名单标记（全债模式债券榜，按 buy_date 精确匹配当前日期）
+    try:
+        from gs2026.dashboard2.routes.green_bond_list_cache import get_green_set_for_date_v2
+        green_set, green_status = get_green_set_for_date_v2(date)
+        if green_status == 'error':
+            print(f"[AllBond] 绿名单查询出错，跳过标记: date={date}")
+            for bond in bonds:
+                bond['is_green'] = False
+                bond['green_status'] = 'error'
+        else:
+            for bond in bonds:
+                bond['is_green'] = str(bond.get('code', '')) in green_set
+                bond['green_status'] = green_status
+    except Exception as e:
+        print(f"[AllBond] 债券绿名单标记失败: {e}")
+        for bond in bonds:
+            bond['is_green'] = False
+    
+    # 7. 排序（按涨跌幅降序）并限制条数
     def _sort_key(b):
         v = b.get('change_pct')
         try:
