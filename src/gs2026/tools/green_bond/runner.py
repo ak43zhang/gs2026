@@ -190,7 +190,7 @@ def generate(mode: str = "full", start: str = None, end: str = None) -> dict:
         merged = pd.concat(parts, ignore_index=True)
 
     # 分离：下一交易日映射型(model 1/2/4/5) 与 快照型(model 3)
-    NEXT_DAY_MODELS = ["1", "2", "4", "5"]
+    NEXT_DAY_MODELS = ["1", "2", "4", "5", "6"]
     merged_next = merged[merged["model"].isin(NEXT_DAY_MODELS)].copy()
     merged_3 = merged[merged["model"] == "3"].copy()
 
