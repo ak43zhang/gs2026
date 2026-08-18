@@ -2101,7 +2101,11 @@ def _write_mysql_async(df: pd.DataFrame, table_name: str, dtype_map: dict) -> No
                 _time.sleep(0.5 * (attempt + 1))
                 logger.warning(f"[异步存储] MySQL死锁/超时，重试{attempt+2}/{max_retries}: {table_name}")
                 continue
-            logger.error(f"[异步存储] MySQL写入失败: {table_name}, {e}")
+            # 【兜底】退出阶段日志队列可能已关闭，error写入需防 I/O on closed file
+            try:
+                logger.error(f"[异步存储] MySQL写入失败: {table_name}, {e}")
+            except Exception:
+                pass
 
 
 def _write_redis_async(df: pd.DataFrame, table_name: str, time_full: str,
@@ -2120,7 +2124,11 @@ def _write_redis_async(df: pd.DataFrame, table_name: str, time_full: str,
         redis_util.save_dataframe_to_redis(df, table_name, time_full,
                                            expire_seconds, use_compression)
     except Exception as e:
-        logger.error(f"[异步存储] Redis写入失败: {table_name}:{time_full}, {e}")
+        # 【兜底】退出阶段日志队列可能已关闭，error写入需防 I/O on closed file
+        try:
+            logger.error(f"[异步存储] Redis写入失败: {table_name}:{time_full}, {e}")
+        except Exception:
+            pass
 
 
 def save_dataframe_async(df: pd.DataFrame, table_name: str, time_full: str,
@@ -2156,12 +2164,20 @@ def save_dataframe_async(df: pd.DataFrame, table_name: str, time_full: str,
     logger.info(f"[异步存储] 已提交: {table_name}:{time_full}，{len(df)}条")
 
 
+_storage_shutdown_done = False
+
+
 def shutdown_storage() -> None:
     """
     程序退出前等待后台存储完成。
 
     确保所有提交的异步写入任务都执行完毕，避免数据丢失。
+    幂等：显式调用与 atexit 钩子重复触发时，仅首次生效。
     """
+    global _storage_shutdown_done
+    if _storage_shutdown_done:
+        return
+    _storage_shutdown_done = True
     logger.info("等待后台存储任务完成...")
     _mysql_executor.shutdown(wait=True)
     _redis_executor.shutdown(wait=True)
@@ -4095,6 +4111,8 @@ def run_monitor_loop_synced(process_func, interval=INTERVAL):
         if not is_trading_time(target_dt):
             if is_past_1500(target_dt):
                 print(f"当前时间 {target_dt} 已过15:00，程序退出")
+                # 【优雅关闭】先排空后台存储任务，再关连接池，避免"写入已关闭连接/日志"竞态
+                shutdown_storage()
                 redis_util.close_redis()
                 sys.exit(0)
             next_start = next_trading_start(target_dt)
@@ -4116,6 +4134,8 @@ def run_monitor_loop_synced(process_func, interval=INTERVAL):
 
         if is_past_1500(datetime.now()):
             print("已过15:00，程序退出")
+            # 【优雅关闭】先排空后台存储任务(等本tick异步写入完成)，再关连接池，最后退出
+            shutdown_storage()
             redis_util.close_redis()
             sys.exit(0)
 
