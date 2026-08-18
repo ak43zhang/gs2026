@@ -2626,6 +2626,100 @@ def get_chart_data(bond_code, stock_code):
         }), 500
 
 
+# ==================== 债券日K线（直查 data_bond_daily_ods，含均线）====================
+# 日K进程内 LRU 缓存：历史日期K线不变可长缓存；当日盘中会变用短TTL
+_bond_kline_cache = {}       # {(code, end, n): (data, ts)}
+_KLINE_CACHE_TTL_HISTORY = 3600   # 历史日期：1小时
+_KLINE_CACHE_TTL_TODAY = 60       # 当日：60秒（盘中K线仍在变）
+_KLINE_CACHE_MAX = 300            # 最多缓存 (券,日,根数) 组合
+
+
+def _get_bond_daily_kline(bond_code: str, end_date: str = None, n: int = 120):
+    """获取债券日K数据（直查 data_bond_daily_ods）。
+
+    Args:
+        bond_code: 债券代码
+        end_date: YYYYMMDD，返回该日及之前 n 根（支持历史回看）；空=最新
+        n: 根数，默认120（约半年）
+
+    Returns:
+        list[dict]，时间升序，含 OHLC/volume/ma5/ma10/ma20/ma60/change_pct
+    """
+    import time as _t
+    key = (str(bond_code), end_date or 'latest', int(n))
+    now = _t.time()
+
+    # 命中缓存
+    hit = _bond_kline_cache.get(key)
+    if hit is not None:
+        data, ts, ttl = hit
+        if now - ts < ttl:
+            return data
+
+    from sqlalchemy import text
+    engine = _get_shared_engine()
+
+    date_cond = ""
+    params = {'code': str(bond_code), 'n': int(n)}
+    today = datetime.now().strftime('%Y%m%d')
+    is_history = bool(end_date) and end_date.replace('-', '') < today
+    if end_date:
+        ed = end_date.replace('-', '')
+        params['end'] = f"{ed[:4]}-{ed[4:6]}-{ed[6:8]}"
+        date_cond = "AND date <= :end"
+
+    sql = text(f"""
+        SELECT date, open, high, low, close, volume,
+               ma5, ma10, ma20, ma60, pre_close, zf AS change_pct
+        FROM data_bond_daily_ods
+        WHERE bond_code = :code {date_cond}
+        ORDER BY date DESC
+        LIMIT :n
+    """)
+    with engine.connect() as conn:
+        df = pd.read_sql(sql, conn, params=params)
+
+    if df is None or df.empty:
+        data = []
+    else:
+        df = df.iloc[::-1].reset_index(drop=True)  # 倒序→时间升序
+        # 日期转字符串，数值转 float/None（JSON 友好 + 前端直接用）
+        df['date'] = df['date'].astype(str)
+        for col in ['open', 'high', 'low', 'close', 'volume', 'ma5', 'ma10', 'ma20', 'ma60', 'pre_close', 'change_pct']:
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors='coerce')
+        data = df.where(pd.notna(df), None).to_dict('records')
+
+    # 写缓存（LRU 淘汰最老）
+    ttl = _KLINE_CACHE_TTL_HISTORY if is_history else _KLINE_CACHE_TTL_TODAY
+    if len(_bond_kline_cache) >= _KLINE_CACHE_MAX:
+        oldest = min(_bond_kline_cache.items(), key=lambda kv: kv[1][1])[0]
+        del _bond_kline_cache[oldest]
+    _bond_kline_cache[key] = (data, now, ttl)
+    return data
+
+
+@monitor_bp.route('/kline/bond/<bond_code>', methods=['GET'])
+def get_bond_kline(bond_code):
+    """债券日K线接口（直查 data_bond_daily_ods，含均线，支持历史回看）。
+
+    Query Params:
+        end: YYYYMMDD，返回该日及之前 n 根；空=最新
+        n:   根数，默认120
+
+    Returns:
+        {success, data: [{date,open,high,low,close,volume,ma5,ma10,ma20,ma60,change_pct}], count}
+    """
+    try:
+        end_date = request.args.get('end') or None
+        n = int(request.args.get('n', 120) or 120)
+        n = max(1, min(n, 500))  # 上限保护
+        data = _get_bond_daily_kline(bond_code, end_date, n)
+        return jsonify({'success': True, 'data': data, 'count': len(data)})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 @monitor_bp.route('/chart-data/bond-batch', methods=['POST'])
 def get_bond_charts_batch():
     """批量获取多只债券分时数据（债券榜单批量分时图弹窗，扩展功能）。

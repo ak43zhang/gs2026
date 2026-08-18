@@ -735,8 +735,8 @@
         .bond-tick-popup {
             position: fixed;
             z-index: 9999;
-            width: 320px;
-            height: 200px;
+            width: 720px;
+            height: 320px;
             background: linear-gradient(145deg, #1a1a2e 0%, #16213e 100%);
             border: 2px solid;
             border-radius: 12px;
@@ -747,6 +747,32 @@
                 inset 0 1px 0 rgba(255,255,255,0.1);
             animation: popupSlide 0.2s ease-out;
             display: none;
+        }
+
+        /* 分时+日K 并排布局 */
+        .bond-tick-body {
+            display: flex;
+            gap: 10px;
+            height: 250px;
+            margin-top: 4px;
+        }
+        .bond-tick-pane {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+        .bond-pane-label {
+            font-size: 11px;
+            color: #8b92b0;
+            margin-bottom: 2px;
+            padding-left: 4px;
+            letter-spacing: 0.5px;
+        }
+        .bond-pane-chart {
+            flex: 1;
+            width: 100%;
+            min-height: 0;
         }
 
         /* 上涨红色边框 */
@@ -1254,7 +1280,16 @@
                     <span id="bond-tick-name" class="bond-tick-title">--</span>
                     <span id="bond-tick-source" class="bond-tick-source">加载中...</span>
                 </div>
-                <div id="bond-tick-chart" style="width:100%;height:120px;"></div>
+                <div class="bond-tick-body">
+                    <div class="bond-tick-pane">
+                        <div class="bond-pane-label">分时</div>
+                        <div id="bond-tick-chart" class="bond-pane-chart"></div>
+                    </div>
+                    <div class="bond-tick-pane">
+                        <div class="bond-pane-label">日K · 120日</div>
+                        <div id="bond-kline-chart" class="bond-pane-chart"></div>
+                    </div>
+                </div>
                 <div class="bond-tick-info">
                     <span id="bond-tick-code" class="bond-tick-code">--</span>
                     <span id="bond-tick-change" class="bond-tick-change">--</span>
@@ -7084,6 +7119,8 @@
 
         // ===== 债券排行悬浮分时图 =====
         let _bondTickChart = null;
+        let _bondKlineChart = null;
+        let _bondKlineReqSeq = 0;   // 日K请求序号，防止悬停快速切换时旧响应覆盖新图
         let _bondTickHover = { row: false, popup: false };
         let _bondTickHideTimer = null;
         let _bondTickLoadTimer = null;
@@ -7120,8 +7157,8 @@
 
             // 智能定位
             const rect = event.target.closest('tr').getBoundingClientRect();
-            const popupWidth = 320;
-            const popupHeight = 200;
+            const popupWidth = 720;
+            const popupHeight = 320;
             const margin = 10;
 
             const spaceBelow = window.innerHeight - rect.bottom - margin;
@@ -7150,6 +7187,9 @@
             if (_bondTickChart) {
                 setTimeout(() => _bondTickChart.resize(), 50);
             }
+            if (_bondKlineChart) {
+                setTimeout(() => _bondKlineChart.resize(), 50);
+            }
 
             // 显示加载中
             document.getElementById('bond-tick-name').textContent = bondName || bondCode;
@@ -7159,7 +7199,9 @@
             document.getElementById('bond-tick-source').className = 'bond-tick-source';
 
             // 立即加载（已有200ms进入延迟，无需二次防抖）
+            // 分时 + 日K 并行加载：分时先渲染(快)，日K并行拉取(不阻塞、失败静默降级)
             loadBondTickData(bondCode);
+            loadBondKlineData(bondCode);
         }
 
         async function loadBondTickData(bondCode) {
@@ -7271,6 +7313,117 @@
             _bondTickChart.setOption(option);
             // 【修复】确保图表尺寸正确（防止init时容器不可见）
             setTimeout(() => { if (_bondTickChart) _bondTickChart.resize(); }, 50);
+        }
+
+        // ==================== 日K图（悬停并排展示）====================
+        async function loadBondKlineData(bondCode) {
+            const seq = ++_bondKlineReqSeq;   // 记录本次请求序号
+            try {
+                const end = getSelectedDate() || '';   // 历史回看：看某天的日K
+                const url = `/api/monitor/kline/bond/${bondCode}?n=120${end ? '&end=' + end : ''}`;
+                const resp = await fetch(url);
+                const result = await resp.json();
+                // 防竞态：若期间又悬停了别的行，丢弃旧响应
+                if (seq !== _bondKlineReqSeq) return;
+                if (result.success && result.data && result.data.length) {
+                    renderBondKlineChart(result.data);
+                } else {
+                    // 无数据：清空日K图（不报错，静默）
+                    if (_bondKlineChart) _bondKlineChart.clear();
+                }
+            } catch (e) {
+                console.warn('[日K] 加载失败(静默降级):', e);
+                if (_bondKlineChart) _bondKlineChart.clear();
+            }
+        }
+
+        function renderBondKlineChart(data) {
+            const dom = document.getElementById('bond-kline-chart');
+            if (!dom) return;
+            if (!_bondKlineChart) {
+                // 关闭动画，避免悬停切换时的重绘卡顿；渲染更跟手
+                _bondKlineChart = echarts.init(dom, null, { renderer: 'canvas' });
+            }
+
+            const dates = data.map(k => k.date);
+            // ECharts candlestick 数据顺序: [open, close, low, high]
+            const candles = data.map(k => [k.open, k.close, k.low, k.high]);
+            const ma5 = data.map(k => (k.ma5 != null ? k.ma5 : '-'));
+            const ma20 = data.map(k => (k.ma20 != null ? k.ma20 : '-'));
+
+            const option = {
+                animation: false,                 // 关动画，平滑不卡
+                backgroundColor: 'transparent',
+                grid: { top: 8, right: 8, bottom: 20, left: 46 },
+                legend: {
+                    data: ['MA5', 'MA20'], top: 0, right: 8,
+                    itemWidth: 10, itemHeight: 2, itemGap: 8,
+                    textStyle: { color: '#8b92b0', fontSize: 9 }
+                },
+                tooltip: {
+                    trigger: 'axis', axisPointer: { type: 'cross', lineStyle: { color: '#8b92b0', width: 1, type: 'dashed' } },
+                    backgroundColor: 'rgba(20,25,45,0.95)', borderColor: '#3a4166', borderWidth: 1,
+                    textStyle: { color: '#fff', fontSize: 11 },
+                    formatter: function (params) {
+                        let kline = null, ma5v = null, ma20v = null;
+                        params.forEach(p => {
+                            if (p.seriesType === 'candlestick') kline = p;
+                            else if (p.seriesName === 'MA5') ma5v = p.value;
+                            else if (p.seriesName === 'MA20') ma20v = p.value;
+                        });
+                        if (!kline) return '';
+                        const v = kline.value; // [idx, open, close, low, high]
+                        const o = v[1], c = v[2], l = v[3], h = v[4];
+                        const up = c >= o;
+                        const color = up ? '#ff4757' : '#00d084';
+                        const pct = o ? (((c - o) / o) * 100).toFixed(2) : '0.00';
+                        let s = `<div style="font-size:11px;line-height:1.6;">`;
+                        s += `<b>${kline.axisValue}</b><br/>`;
+                        s += `开 <span style="color:${color}">${o}</span>　高 <span style="color:${color}">${h}</span><br/>`;
+                        s += `低 <span style="color:${color}">${l}</span>　收 <span style="color:${color}">${c}</span><br/>`;
+                        s += `涨跌 <span style="color:${color}">${up ? '+' : ''}${pct}%</span>`;
+                        if (ma5v != null && ma5v !== '-') s += `<br/>MA5 <span style="color:#ffa502">${(+ma5v).toFixed(2)}</span>`;
+                        if (ma20v != null && ma20v !== '-') s += `　MA20 <span style="color:#5352ed">${(+ma20v).toFixed(2)}</span>`;
+                        s += `</div>`;
+                        return s;
+                    }
+                },
+                xAxis: {
+                    type: 'category', data: dates, boundaryGap: true,
+                    axisLabel: { fontSize: 9, color: '#8b92b0', showMaxLabel: true,
+                                 formatter: v => (v ? v.slice(5) : v) },  // 只显示 MM-DD
+                    axisLine: { lineStyle: { color: '#2a2f4a' } },
+                    axisTick: { show: false }
+                },
+                yAxis: {
+                    scale: true, position: 'left',
+                    axisLabel: { fontSize: 9, color: '#8b92b0' },
+                    splitLine: { lineStyle: { color: 'rgba(42,47,74,0.4)' } },
+                    axisLine: { show: false }
+                },
+                // 内置缩放：滚轮/拖拽查看，默认显示全部120根
+                dataZoom: [
+                    { type: 'inside', xAxisIndex: 0, throttle: 50 }
+                ],
+                series: [
+                    {
+                        name: '日K', type: 'candlestick', data: candles,
+                        itemStyle: {
+                            color: '#ff4757', color0: '#00d084',           // 阳红 阴绿
+                            borderColor: '#ff4757', borderColor0: '#00d084'
+                        },
+                        barMaxWidth: 8
+                    },
+                    { name: 'MA5', type: 'line', data: ma5, smooth: true, symbol: 'none',
+                      lineStyle: { width: 1, color: '#ffa502' }, z: 3 },
+                    { name: 'MA20', type: 'line', data: ma20, smooth: true, symbol: 'none',
+                      lineStyle: { width: 1, color: '#5352ed' }, z: 3 }
+                ]
+            };
+
+            // notMerge=true 确保切换券时完全替换旧数据，避免残影
+            _bondKlineChart.setOption(option, true);
+            setTimeout(() => { if (_bondKlineChart) _bondKlineChart.resize(); }, 50);
         }
 
         function showBondTickError(msg) {
