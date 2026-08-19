@@ -125,9 +125,9 @@ class BlueBondExecutor(BondListExecutor):
         
         engine = get_engine()
         
-        # 查询data_bond表获取上市时间（字段名：上市时间）
+        # 查询data_bond表获取上市时间（字段名：上市时间，债券代码）
         sql = text("""
-            SELECT DISTINCT bond_code 
+            SELECT DISTINCT 债券代码 
             FROM data_bond 
             WHERE 上市时间 = :yesterday
         """)
@@ -179,7 +179,15 @@ class BlueBondExecutor(BondListExecutor):
         return auction_time is not None
     
     def _build_wide_table(self, target_date: date) -> pd.DataFrame:
-        """构建竞价宽表"""
+        """
+        构建竞价宽表
+        
+        流程：
+        1. 查竞价时间
+        2. 查债券竞价数据（monitor_zq_sssj）
+        3. 查股票竞价数据（monitor_gp_sssj）
+        4. 通过data_bond映射（债券代码→正股代码）关联股债
+        """
         from gs2026.utils.config_util import get_engine
         from sqlalchemy import text
         
@@ -194,45 +202,70 @@ class BlueBondExecutor(BondListExecutor):
         
         logger.info(f'[蓝名单] 使用竞价时间: {auction_time}')
         
-        # 读取股票竞价数据（使用time字段）
+        # 读取股票竞价数据（实际字段：stock_code, short_name, change_pct, amount）
         sql_stock = text(f"""
             SELECT 
-                code as stock_code,
-                name as stock_name,
-                zgzf as stock_change,
-                cjje as stock_amount
+                stock_code,
+                short_name as stock_name,
+                change_pct as stock_change,
+                amount as stock_amount
             FROM monitor_gp_sssj_{date_str}
             WHERE time = :auction_time
         """)
         
-        # 读取债券竞价数据（使用time字段）
+        # 读取债券竞价数据（实际字段：bond_code, bond_name, change_pct, amount）
         sql_bond = text(f"""
             SELECT 
                 bond_code as code,
                 bond_name as name,
-                zgzf as bond_change,
-                cjje as bond_amount,
-                stock_code
+                change_pct as bond_change,
+                amount as bond_amount
             FROM monitor_zq_sssj_{date_str}
             WHERE time = :auction_time
+        """)
+        
+        # 读取股债映射（data_bond：债券代码→正股代码）
+        sql_map = text("""
+            SELECT 
+                债券代码 as code,
+                正股代码 as stock_code
+            FROM data_bond
         """)
         
         with engine.connect() as conn:
             df_stock = pd.read_sql(sql_stock, conn, params={'auction_time': auction_time})
             df_bond = pd.read_sql(sql_bond, conn, params={'auction_time': auction_time})
-            df_bond = pd.read_sql(sql_bond, conn)
+            df_map = pd.read_sql(sql_map, conn)
         
-        # 关联
+        if df_bond.empty:
+            logger.warning(f'[蓝名单] 债券竞价数据为空')
+            return pd.DataFrame()
+        
+        # 债券代码标准化（去除可能的市场前缀差异）
+        df_bond['code'] = df_bond['code'].astype(str).str.strip()
+        df_map['code'] = df_map['code'].astype(str).str.strip()
+        df_map['stock_code'] = df_map['stock_code'].astype(str).str.strip()
+        df_stock['stock_code'] = df_stock['stock_code'].astype(str).str.strip()
+        
+        # 债券关联正股代码
+        df_bond = df_bond.merge(df_map, on='code', how='left')
+        
+        # 关联股票竞价数据
         df = df_bond.merge(
             df_stock[['stock_code', 'stock_change', 'stock_amount']],
             on='stock_code',
             how='left'
         )
         
+        # 填充缺失的股票涨幅为0
+        df['stock_change'] = df['stock_change'].fillna(0)
+        df['stock_amount'] = df['stock_amount'].fillna(0)
+        
         # 计算排名
         df['bond_rank'] = df['bond_change'].rank(ascending=False, method='min').astype(int)
         df['stock_rank'] = df['stock_change'].rank(ascending=False, method='min').astype(int)
         
+        logger.info(f'[蓝名单] 宽表构建完成: {len(df)} 条')
         return df
     
     def _filter_by_mode(self, df: pd.DataFrame, model_id: str, params: Dict, target_date: date) -> pd.DataFrame:
