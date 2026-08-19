@@ -7,32 +7,14 @@
     <title>模式清单 - GS2026</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; min-height: 100vh; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8f9fa; min-height: 100vh; }
         
-        /* 主容器 */
-        .app { min-height: 100vh; display: flex; flex-direction: column; }
-        
-        /* 头部导航 */
-        .app-header { background: #fff; border-bottom: 1px solid #e8e8e8; padding: 0 24px; height: 64px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; }
-        .app-title { font-size: 20px; font-weight: 600; color: #1a1a1a; display: flex; align-items: center; gap: 10px; }
-        .app-title-icon { width: 36px; height: 36px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18px; }
-        
-        /* 子导航 */
-        .sub-nav { background: #fff; border-bottom: 1px solid #e8e8e8; padding: 0 24px; }
-        .sub-nav-inner { max-width: 1400px; margin: 0 auto; display: flex; gap: 4px; padding: 12px 0; }
-        .sub-nav-btn { padding: 8px 20px; border-radius: 6px; text-decoration: none; font-size: 14px; font-weight: 500; transition: all 0.2s; border: none; cursor: pointer; }
-        .sub-nav-btn:hover { background: #f0f0f0; }
-        .sub-nav-btn.active { background: #1890ff; color: #fff; }
-        .sub-nav-btn:not(.active) { color: #666; background: transparent; }
-        
-        /* 主内容区 */
-        .app-main { flex: 1; padding: 24px; max-width: 1400px; margin: 0 auto; width: 100%; }
-        
-        /* 面包屑 */
-        .breadcrumb { margin-bottom: 20px; font-size: 14px; color: #666; }
-        .breadcrumb a { color: #1890ff; text-decoration: none; }
-        .breadcrumb a:hover { text-decoration: underline; }
-        .breadcrumb-separator { margin: 0 8px; color: #ccc; }
+        /* 子导航样式 */
+        .analysis-sub-nav { background: #f8f9fa; border-bottom: 1px solid #e9ecef; padding: 10px 20px; }
+        .sub-nav-btn { padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 14px; transition: all 0.2s; }
+        .sub-nav-btn:hover { background: #dee2e6; }
+        .sub-nav-btn.active { background: #007bff; color: #fff; }
+        .sub-nav-btn:not(.active) { color: #333; background: #e9ecef; }
         
         /* 操作栏 */
         .action-bar { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
@@ -120,31 +102,28 @@
 </head>
 <body>
     <div class="app">
-        <!-- 头部 -->
-        <header class="app-header">
-            <div class="app-title">
-                <div class="app-title-icon">📝</div>
-                <span>模式清单</span>
-            </div>
-        </header>
+        <!-- 头部导航 -->
+        {% set page_title = '模式清单' %}
+        {% set active_page = 'picker' %}
+        {% include 'nav.html' %}
         
         <!-- 子导航 -->
-        <nav class="sub-nav">
-            <div class="sub-nav-inner">
-                <a href="/stock-picker" class="sub-nav-btn">🎯 交叉行概选股</a>
-                <a href="/stock-picker#ztb" class="sub-nav-btn">📈 涨停行概选股</a>
-                <a href="/range-analysis" class="sub-nav-btn">📊 区间测算</a>
-                <a href="/backtrace" class="sub-nav-btn">🔍 股债交集回溯</a>
-                <button class="sub-nav-btn active" id="tab-bondlist">📝 模式清单</button>
+        <div class="analysis-sub-nav" style="background: #f8f9fa; border-bottom: 1px solid #e9ecef; padding: 10px 20px;">
+            <div style="display: flex; gap: 10px; max-width: 1400px; margin: 0 auto;">
+                <a href="/stock-picker" class="sub-nav-btn" style="padding: 8px 16px; border-radius: 6px; text-decoration: none; color: #333; background: #e9ecef; font-size: 14px;">🎯 交叉行概选股</a>
+                <a href="/stock-picker#ztb" class="sub-nav-btn" style="padding: 8px 16px; border-radius: 6px; text-decoration: none; color: #333; background: #e9ecef; font-size: 14px;">📈 涨停行概选股</a>
+                <a href="/range-analysis" class="sub-nav-btn" style="padding: 8px 16px; border-radius: 6px; text-decoration: none; color: #333; background: #e9ecef; font-size: 14px;">📊 区间测算</a>
+                <a href="/backtrace" class="sub-nav-btn" style="padding: 8px 16px; border-radius: 6px; text-decoration: none; color: #333; background: #e9ecef; font-size: 14px;">🔍 股债交集回溯</a>
+                <a href="/bond-list" class="sub-nav-btn active" style="padding: 8px 16px; border-radius: 6px; text-decoration: none; color: #fff; background: #007bff; font-size: 14px;">📝 模式清单</a>
             </div>
-        </nav>
+        </div>
         
         <!-- 主内容 -->
-        <main class="app-main">
+        <main class="app-main" style="padding: 20px; max-width: 1400px; margin: 0 auto;">
             <!-- 面包屑 -->
-            <div class="breadcrumb">
-                <a href="/">首页</a>
-                <span class="breadcrumb-separator">></span>
+            <div class="breadcrumb" style="margin-bottom: 20px; font-size: 14px; color: #666;">
+                <a href="/stock-picker" style="color: #007bff; text-decoration: none;">智能选股</a>
+                <span style="margin: 0 8px; color: #ccc;">></span>
                 <span>模式清单</span>
             </div>
             
