@@ -24,6 +24,16 @@
         .list-tab.active { color: #1890ff; border-bottom-color: #1890ff; background: #e6f7ff; }
         .list-tab .emoji { margin-right: 6px; }
         
+        /* 日期选择器 */
+        .date-selector-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; padding: 14px 18px; background: #fff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .date-label { font-size: 14px; font-weight: 500; color: #1a1a1a; }
+        .date-input { padding: 8px 12px; border: 1px solid #d9d9d9; border-radius: 6px; font-size: 14px; cursor: pointer; transition: border-color 0.2s; }
+        .date-input:hover { border-color: #1890ff; }
+        .date-input:focus { outline: none; border-color: #1890ff; box-shadow: 0 0 0 2px rgba(24,144,255,0.1); }
+        .btn-date-today { padding: 8px 16px; border: 1px solid #1890ff; background: #fff; color: #1890ff; border-radius: 6px; cursor: pointer; font-size: 13px; transition: all 0.2s; }
+        .btn-date-today:hover { background: #1890ff; color: #fff; }
+        .date-hint { font-size: 13px; color: #999; margin-left: auto; }
+        
         /* 主内容区 */
         .app-main { padding: 20px; max-width: 1400px; margin: 0 auto; }
         
@@ -143,6 +153,14 @@
                 <button class="list-tab" onclick="switchListTab('blue')">
                     <span class="emoji">🔵</span>蓝名单
                 </button>
+            </div>
+            
+            <!-- 日期选择器 -->
+            <div class="date-selector-bar">
+                <span class="date-label">📅 查看日期：</span>
+                <input type="date" id="listDate" class="date-input" onchange="onDateChange()">
+                <button class="btn-date-today" onclick="setToday()">今日</button>
+                <span class="date-hint" id="dateHint"></span>
             </div>
             
             <!-- 绿名单内容 -->
@@ -265,6 +283,52 @@
     </div>
 
 <script>
+// ========== 日期管理 ==========
+
+// 获取当前选中的日期（YYYYMMDD格式）
+function getSelectedDate() {
+    const input = document.getElementById('listDate');
+    if (input && input.value) {
+        return input.value.replace(/-/g, '');
+    }
+    // 默认今天
+    const now = new Date();
+    return `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
+}
+
+// 设置为今天
+function setToday() {
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+    document.getElementById('listDate').value = dateStr;
+    onDateChange();
+}
+
+// 日期变化时重新加载当前标签数据
+function onDateChange() {
+    const dateStr = getSelectedDate();
+    const hint = document.getElementById('dateHint');
+    
+    // 判断是否今日
+    const now = new Date();
+    const today = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
+    if (dateStr === today) {
+        hint.textContent = '（当前交易日）';
+    } else {
+        hint.textContent = '（历史日期）';
+    }
+    
+    // 判断当前激活的标签
+    const activeTab = document.querySelector('.list-tab.active');
+    const isGreen = activeTab && activeTab.textContent.includes('绿');
+    
+    if (isGreen) {
+        loadGreenListDetail();
+    } else {
+        loadBlueListDetail();
+    }
+}
+
 // 切换名单标签
 function switchListTab(color) {
     // 切换标签样式
@@ -308,10 +372,11 @@ async function generateGreenList() {
     addLog('green-logs', '启动绿名单生成...', 'info');
     
     try {
+        const dateStr = getSelectedDate();
         const res = await fetch('/api/bond-list/generate', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({color: 'green'})
+            body: JSON.stringify({color: 'green', date: dateStr})
         }).then(r => r.json());
         
         if (!res.success) {
@@ -385,7 +450,8 @@ async function generateGreenList() {
 
 async function loadGreenListDetail() {
     try {
-        const res = await fetch('/api/bond-list/detail?color=green').then(r => r.json());
+        const dateStr = getSelectedDate();
+        const res = await fetch(`/api/bond-list/detail?color=green&date=${dateStr}`).then(r => r.json());
         
         if (!res.success) return;
         
@@ -479,10 +545,11 @@ async function generateBlueList() {
     statusText.textContent = '生成中...';
     
     try {
+        const dateStr = getSelectedDate();
         const res = await fetch('/api/bond-list/generate', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({color: 'blue'})
+            body: JSON.stringify({color: 'blue', date: dateStr})
         }).then(r => r.json());
         
         if (res.success) {
@@ -509,7 +576,8 @@ async function generateBlueList() {
 
 async function loadBlueListDetail() {
     try {
-        const res = await fetch('/api/bond-list/detail?color=blue').then(r => r.json());
+        const dateStr = getSelectedDate();
+        const res = await fetch(`/api/bond-list/detail?color=blue&date=${dateStr}`).then(r => r.json());
         
         if (!res.success) return;
         
@@ -605,6 +673,13 @@ function addLog(containerId, message, type = 'info') {
 // 页面加载时
 window.switchListTab = switchListTab;
 document.addEventListener('DOMContentLoaded', function() {
+    // 初始化日期选择器为今天
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+    document.getElementById('listDate').value = dateStr;
+    document.getElementById('dateHint').textContent = '（当前交易日）';
+    
+    // 加载默认标签数据
     loadGreenListDetail();
 });
 </script>

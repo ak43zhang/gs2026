@@ -78,6 +78,13 @@ def get_bond_list_detail():
     codes = executor.get_list(target_date)
     details = executor.get_details(target_date)
     
+    # 统计各模式数量
+    by_model = {}
+    for code, detail in details.items():
+        # 绿名单用primary_model，蓝名单用model
+        model = detail.get('primary_model') or detail.get('model', 'unknown')
+        by_model[model] = by_model.get(model, 0) + 1
+    
     return jsonify({
         'success': True,
         'color': color,
@@ -86,5 +93,6 @@ def get_bond_list_detail():
         'date': date_str,
         'count': len(codes),
         'codes': codes,
-        'details': details
+        'details': details,
+        'by_model': by_model
     })
