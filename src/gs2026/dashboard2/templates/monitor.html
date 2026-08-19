@@ -10082,6 +10082,13 @@
             _showAllMode = (mode === 'all');
             _showBondOnlyMode = (mode === 'bond');
             _allBondMode.enabled = (mode === 'allbond');
+
+            // 【修复】实时模式下启动自动刷新，历史模式停止刷新
+            if (_isLive && !getSelectedDate() && !_userFixedTime) {
+                startAutoRefresh();
+            } else {
+                stopAutoRefresh();
+            }
         }
 
         function updateIntersectionUI(enabled) {
