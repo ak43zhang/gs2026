@@ -1503,7 +1503,7 @@
         //   3) 固定了某个时间点(_userFixedTime)
         // 历史模式下数据固定不动，只有移动日期/时间轴(onTimelineChangeV5)才重新加载。
         function isHistoryMode() {
-            return !window._isLive || !!getSelectedDate() || !!window._userFixedTime;
+            return !_isLive || !!getSelectedDate() || !!_userFixedTime;
         }
 
         function resetToToday() {
