@@ -5361,6 +5361,21 @@ def _get_all_bonds_from_sssj(date, time_str, limit=500):
         for bond in bonds:
             bond['is_green'] = False
     
+    # 6.5 通用名单标记（补充蓝名单等，绿名单已由上方标记，skip避免覆盖）
+    #     新增颜色名单时零改动（注册执行器即可）
+    try:
+        from gs2026.dashboard2.services.bond_list_registry import BondListRegistry
+        from datetime import datetime as _dt
+        _list_date = _dt.strptime(date, '%Y%m%d').date()
+        BondListRegistry.batch_mark_items(bonds, _list_date, code_key='code', skip_colors={'green'})
+    except Exception as e:
+        print(f"[AllBond] 债券通用名单标记失败: {e}")
+        for bond in bonds:
+            bond.setdefault('list_colors', [])
+            bond.setdefault('list_color', 'none')
+            bond.setdefault('list_weight', 0)
+            bond.setdefault('is_blue', False)
+    
     # 7. 排序（按涨跌幅降序）并限制条数
     def _sort_key(b):
         v = b.get('change_pct')
