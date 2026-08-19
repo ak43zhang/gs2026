@@ -210,6 +210,10 @@ def _register_page_routes(app):
     def stock_picker():
         return render_template('stock_picker.html')
     
+    @app.route('/bond-list')
+    def bond_list():
+        return render_template('bond_list_panel.html')
+    
     @app.route('/performance')
     def performance():
         return render_template('performance.html')
