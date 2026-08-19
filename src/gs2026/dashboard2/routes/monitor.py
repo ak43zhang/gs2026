@@ -2121,33 +2121,22 @@ def get_bond_ranking():
         if not time_str:
             data = _enrich_stop_duration(data, 'bond', actual_date, query_time)
         
-        # 【新增】名单权重覆盖：计算最高权重颜色 + 标记蓝名单
+        # 【新增】通用名单标记：自动为每个item添加 list_colors/list_color/is_<color>
+        # 新增颜色名单时零改动（注册执行器即可）
         try:
             from ..services.bond_list_registry import BondListRegistry
             from datetime import datetime as _dt
             # actual_date 是字符串('20260819')，转为 date 对象供名单查询
             _list_date = _dt.strptime(actual_date, '%Y%m%d').date()
-            codes = [item.get('code', '') for item in data if item.get('code')]
-            if codes:
-                color_map = BondListRegistry.batch_get_colors(codes, _list_date)
-                # 单独获取蓝名单集合，用于设置 is_blue（与 is_green 展示机制一致）
-                blue_executor = BondListRegistry.get('blue')
-                blue_set = set(blue_executor.get_list(_list_date)) if blue_executor else set()
-                for item in data:
-                    code = item.get('code', '')
-                    color = color_map.get(code, 'none')
-                    item['list_color'] = color
-                    item['list_weight'] = {
-                        'green': 9, 'blue': 2, 'yellow': 1, 'none': 0
-                    }.get(color, 0)
-                    # 标记蓝名单（前端展示蓝色行+蓝badge）
-                    item['is_blue'] = code in blue_set
+            # 注意：is_green 已由上方绿名单专用逻辑标记，这里补充其他名单+list_color
+            BondListRegistry.batch_mark_items(data, _list_date, code_key='code', skip_colors={'green'})
         except Exception as e:
-            logger.warning(f"名单权重覆盖失败: {e}")
+            logger.warning(f"通用名单标记失败: {e}")
             for item in data:
-                item['list_color'] = 'none'
-                item['list_weight'] = 0
-                item['is_blue'] = False
+                item.setdefault('list_colors', [])
+                item.setdefault('list_color', 'none')
+                item.setdefault('list_weight', 0)
+                item.setdefault('is_blue', False)
 
         # 【修复】格式化价格为2位小数字符串，避免前端精度问题
         for item in data:
@@ -2364,29 +2353,31 @@ def get_ranking_at_time(asset_type):
 
             # 【新增】标记蓝名单（与绿名单展示机制一致）
 
+            # 【新增】通用名单标记：自动补充其他名单+list_color（is_green已由上方标记）
+
             try:
 
                 from ..services.bond_list_registry import BondListRegistry
 
                 from datetime import datetime as _dt
 
-                _blue_date = _dt.strptime(actual_date, '%Y%m%d').date()
+                _list_date = _dt.strptime(actual_date, '%Y%m%d').date()
 
-                blue_executor = BondListRegistry.get('blue')
-
-                blue_set = set(blue_executor.get_list(_blue_date)) if blue_executor else set()
-
-                for item in data:
-
-                    item['is_blue'] = item.get('code', '') in blue_set
+                BondListRegistry.batch_mark_items(data, _list_date, code_key='code', skip_colors={'green'})
 
             except Exception as e:
 
-                logger.warning(f"at-time蓝名单标记失败: {e}")
+                logger.warning(f"at-time通用名单标记失败: {e}")
 
                 for item in data:
 
-                    item['is_blue'] = False
+                    item.setdefault('list_colors', [])
+
+                    item.setdefault('list_color', 'none')
+
+                    item.setdefault('list_weight', 0)
+
+                    item.setdefault('is_blue', False)
 
 
 

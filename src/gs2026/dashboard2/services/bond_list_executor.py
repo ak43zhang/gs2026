@@ -29,6 +29,28 @@ class BondListExecutor(ABC):
     table_name: str                 # 存储表名
     _full_mode_behavior: str        # "rebuild" 或 "append"
     
+    # === 前端展示元数据（可被子类覆盖）===
+    badge_text: str = ''            # badge文字，如"绿"/"蓝"，默认取name首字
+    badge_bg: str = '#999999'       # badge背景色 + 整行文字色
+    
+    @classmethod
+    def get_badge_meta(cls) -> Dict:
+        """
+        获取前端展示元数据（通用扩展关键）
+        
+        返回：{color, weight, badge_text, badge_bg}
+        新增名单时前端自动识别，无需改前端代码
+        """
+        # badge_text 默认取 name 第一个字
+        badge_text = getattr(cls, 'badge_text', '') or (cls.name[0] if cls.name else '?')
+        return {
+            'color': cls.color,
+            'weight': cls.weight,
+            'name': cls.name,
+            'badge_text': badge_text,
+            'badge_bg': getattr(cls, 'badge_bg', '#999999'),
+        }
+    
     @abstractmethod
     def generate(self, target_date: date, mode: str = "full") -> Dict:
         """

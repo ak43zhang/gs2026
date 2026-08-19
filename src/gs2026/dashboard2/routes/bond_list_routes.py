@@ -14,6 +14,29 @@ bond_list_bp = Blueprint('bond_list', __name__)
 _registry = init_registry()
 
 
+@bond_list_bp.route('/bond-list/badges-meta', methods=['GET'])
+def get_badges_meta():
+    """
+    获取所有名单的前端展示元数据（通用扩展关键）
+    
+    前端据此动态渲染badge，新增名单零改动
+    
+    响应：
+    {
+        "success": true,
+        "badges": [
+            {"color": "green", "weight": 9, "name": "绿名单", "badge_text": "绿", "badge_bg": "#43a047"},
+            {"color": "blue", "weight": 2, "name": "蓝名单", "badge_text": "蓝", "badge_bg": "#1890ff"}
+        ]
+    }
+    """
+    try:
+        badges = BondListRegistry.get_badges_meta()
+        return jsonify({'success': True, 'badges': badges})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e), 'badges': []})
+
+
 @bond_list_bp.route('/bond-list/generate', methods=['POST'])
 def generate_bond_list():
     """生成指定模式清单"""

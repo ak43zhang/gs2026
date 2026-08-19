@@ -522,6 +522,24 @@
             font-weight: bold;
         }
 
+        /* 【通用名单】动态badge + 行样式（新增颜色名单零改动） */
+        .list-badge {
+            display: inline-block;
+            color: white;
+            font-size: 10px;
+            padding: 1px 4px;
+            border-radius: 3px;
+            margin-left: 4px;
+            font-weight: bold;
+        }
+        /* 各颜色整行样式（行文字色）*/
+        .list-row-green { color: #43a047; }
+        .list-row-green .code { font-weight: bold; }
+        .list-row-blue { color: #1890ff; }
+        .list-row-blue .code { font-weight: bold; }
+        .list-row-yellow { color: #e6a23c; }
+        .list-row-yellow .code { font-weight: bold; }
+
         /* 【新增】实时上攻标记样式 - 红色背景 */
         .realtime-badge {
             display: inline-block;
@@ -3713,18 +3731,40 @@
                 const isRed = item.is_red === true;
                 const redRowClass = isRed ? ' red-stock-row' : '';
                 const redBadge = isRed ? '<span class="red-badge">红</span>' : '';
-                // 绿名单标记
+                // 【通用名单标记】根据后端 list_colors 数组 + 元数据动态渲染
+                // 新增颜色名单时零改动（后端注册执行器 + 元数据即可）
+                const listColors = item.list_colors || [];
+                let listBadgesHtml = '';
+                let listRowClass = '';
+                // 兼容旧字段：若后端未返回 list_colors，回退到 is_green/is_blue
+                let effectiveColors = listColors;
+                if (effectiveColors.length === 0) {
+                    if (item.is_green === true) effectiveColors = ['green'];
+                    else if (item.is_blue === true) effectiveColors = ['blue'];
+                }
+                if (effectiveColors.length > 0 && window._listBadgeMeta) {
+                    // 按权重降序生成badge；行样式取最高权重
+                    let topWeight = -1;
+                    effectiveColors.forEach(c => {
+                        const meta = window._listBadgeMeta[c];
+                        if (meta) {
+                            listBadgesHtml += `<span class="list-badge" style="background:${meta.badge_bg}">${meta.badge_text}</span>`;
+                            if (meta.weight > topWeight) {
+                                topWeight = meta.weight;
+                                listRowClass = ` list-row-${c}`;
+                            }
+                        }
+                    });
+                }
+                // 绿名单标记（向后兼容保留，供其他筛选逻辑使用）
                 const isGreen = item.is_green === true;
-                const greenRowClass = isGreen ? ' green-bond-row' : '';
-                const greenBadge = isGreen ? '<span class="green-badge">绿</span>' : '';
-                // 蓝名单标记（权重低于绿名单，同时命中时绿名单优先）
+                // 蓝名单标记（向后兼容保留）
                 const isBlue = item.is_blue === true;
-                const blueRowClass = (isBlue && !isGreen) ? ' blue-bond-row' : '';
-                const blueBadge = isBlue ? '<span class="blue-badge">蓝</span>' : '';
                 // 实时上攻标记
                 const isRealtime = item.is_realtime === true;
                 const realtimeBadge = isRealtime ? '<span class="realtime-badge">实</span>' : '';
-                let highlightRowClass = redRowClass || greenRowClass || blueRowClass;
+                // 行样式优先级：红名单 > 通用名单最高权重色（listRowClass）
+                let highlightRowClass = redRowClass || listRowClass;
                 const finalRowClass = rowClass ? rowClass.replace('class="', `class="${highlightRowClass} `) : (highlightRowClass ? ` class="${highlightRowClass}"` : '');
 
                 // 分组排序交替色
@@ -3740,7 +3780,7 @@
                 }
 
                 // 固定列（sticky）
-                const listBadge = isBondRanking ? (realtimeBadge + greenBadge + blueBadge) : redBadge;
+                const listBadge = isBondRanking ? (realtimeBadge + listBadgesHtml) : redBadge;
                 let rowHtml;
                 if (isIndustryRanking) {
                     const indName = item.name || '';
@@ -10257,7 +10297,30 @@
             _intersectionMode = enabled;
         }
 
+        // 【通用名单】加载badge元数据（新增颜色名单零改动）
+        window._listBadgeMeta = null;
+        async function loadListBadgeMeta() {
+            try {
+                const r = await (await fetch('/api/bond-list/badges-meta')).json();
+                if (r.success && r.badges) {
+                    const meta = {};
+                    r.badges.forEach(b => { meta[b.color] = b; });
+                    window._listBadgeMeta = meta;
+                    console.log('[通用名单] badge元数据加载完成:', Object.keys(meta));
+                }
+            } catch(e) {
+                console.warn('[通用名单] badge元数据加载失败:', e);
+                // 兜底：使用默认元数据
+                window._listBadgeMeta = {
+                    green: {color:'green', weight:9, badge_text:'绿', badge_bg:'#43a047'},
+                    blue: {color:'blue', weight:2, badge_text:'蓝', badge_bg:'#1890ff'}
+                };
+            }
+        }
+
         async function initAppV5() {
+            // 先加载名单badge元数据（通用扩展）
+            await loadListBadgeMeta();
             const restored = restoreAppState();
             if (restored) {
                 updateButtonUI(_appState.activeButton);

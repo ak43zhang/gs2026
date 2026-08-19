@@ -27,6 +27,10 @@ class GreenBondExecutor(BondListExecutor):
     table_name = "green_bond_list"
     _full_mode_behavior = "mixed"  # 内部混合：1/2/4/5/6=rebuild, 3=append
     
+    # 前端展示元数据
+    badge_text = "绿"
+    badge_bg = "#43a047"
+    
     # 脚本路径
     WORK_DIR = "F:/pyworkspace2026/gs2026/src/gs2026/tools/green_bond"
     

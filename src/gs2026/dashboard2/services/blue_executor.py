@@ -24,6 +24,10 @@ class BlueBondExecutor(BondListExecutor):
     table_name = "blue_bond_list"
     _full_mode_behavior = "append"
     
+    # 前端展示元数据
+    badge_text = "蓝"
+    badge_bg = "#1890ff"
+    
     # 竞价模式配置
     AUCTION_MODES = {
         'auction1': {
