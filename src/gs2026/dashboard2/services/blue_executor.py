@@ -1,0 +1,303 @@
+"""
+蓝名单执行器（竞价选债）
+
+借鉴绿名单模式3的append存储方式：
+- 多次生成时先删除当天数据，再插入新数据
+- 使用upsert幂等写入
+"""
+
+from .bond_list_executor import BondListExecutor
+from datetime import date, timedelta
+from typing import Dict, List, Set
+import pandas as pd
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+class BlueBondExecutor(BondListExecutor):
+    """蓝名单执行器（竞价选债）"""
+    
+    color = "blue"
+    weight = 2
+    name = "蓝名单"
+    table_name = "blue_bond_list"
+    _full_mode_behavior = "append"
+    
+    # 竞价模式配置
+    AUCTION_MODES = {
+        'auction1': {
+            'name': '股票强势',
+            'desc': '正股竞价涨幅大于阈值',
+            'params': {'stock_threshold': 5.0}
+        },
+        'auction2': {
+            'name': '股债双强',
+            'desc': '股票涨幅前N且债券涨幅前N',
+            'params': {'top_n': 10}
+        },
+        'auction3': {
+            'name': '新债次日',
+            'desc': '新上市债券的第二天',
+            'params': {}
+        }
+    }
+    
+    def generate(self, target_date: date, mode: str = "full") -> Dict:
+        """生成蓝名单"""
+        from datetime import datetime
+        
+        # 检查时间（09:26后，确保竞价数据已写入）
+        now = datetime.now()
+        if now.hour < 9 or (now.hour == 9 and now.minute < 26):
+            return {
+                'success': False,
+                'error': '竞价数据尚未就绪，请9:26后重试'
+            }
+        
+        # 检查数据就绪
+        if not self._check_data_ready(target_date):
+            return {
+                'success': False,
+                'error': '竞价数据未就绪，请稍后再试'
+            }
+        
+        # 构建竞价宽表
+        wide_df = self._build_wide_table(target_date)
+        if wide_df.empty:
+            return {
+                'success': False,
+                'error': '竞价宽表为空'
+            }
+        
+        # 获取新债列表（用于模式3）
+        new_bonds = self._get_new_bonds(target_date)
+        wide_df['is_new_bond'] = wide_df['code'].isin(new_bonds)
+        
+        # 运行各竞价模式
+        results = []
+        by_model = {}
+        
+        for model_id, model_cfg in self.AUCTION_MODES.items():
+            filtered = self._filter_by_mode(wide_df, model_id, model_cfg['params'], target_date)
+            
+            for _, row in filtered.iterrows():
+                results.append({
+                    'code': row['code'],
+                    'buy_date': target_date,
+                    'model': model_id,
+                    'mode_name': model_cfg['name'],
+                    'select_reason': self._build_reason(row, model_id),
+                    'bond_change': float(row.get('bond_change', 0)),
+                    'stock_change': float(row.get('stock_change', 0)),
+                    'bond_rank': int(row.get('bond_rank', 0)),
+                    'stock_rank': int(row.get('stock_rank', 0))
+                })
+            
+            by_model[model_id] = len(filtered)
+            logger.info(f'[蓝名单] 模式 {model_id}: {len(filtered)} 条')
+        
+        # 保存：先删当天，再插入
+        if results:
+            self.delete_by_date(target_date)
+            df = pd.DataFrame(results)
+            self._upsert(df)
+        
+        codes = list(set([r['code'] for r in results]))
+        
+        return {
+            'success': True,
+            'count': len(codes),
+            'codes': codes,
+            'by_model': by_model
+        }
+    
+    def _get_new_bonds(self, target_date: date) -> Set[str]:
+        """
+        获取新债列表（上市时间=昨天的债券）
+        
+        从data_bond表查询上市时间（字段名：上市时间）
+        """
+        from gs2026.utils.config_util import get_engine
+        from sqlalchemy import text
+        
+        yesterday = target_date - timedelta(days=1)
+        
+        engine = get_engine()
+        
+        # 查询data_bond表获取上市时间（字段名：上市时间）
+        sql = text("""
+            SELECT DISTINCT bond_code 
+            FROM data_bond 
+            WHERE 上市时间 = :yesterday
+        """)
+        
+        try:
+            with engine.connect() as conn:
+                rows = conn.execute(sql, {'yesterday': yesterday}).fetchall()
+            
+            return set([r[0] for r in rows])
+        except Exception as e:
+            logger.warning(f'[蓝名单] 查询新债失败: {e}')
+            return set()
+    
+    def _check_data_ready(self, target_date: date) -> bool:
+        """检查竞价数据是否就绪"""
+        from gs2026.utils.config_util import get_engine
+        from sqlalchemy import text
+        
+        engine = get_engine()
+        date_str = target_date.strftime('%Y%m%d')
+        
+        # 检查股票竞价数据表是否存在且有数据
+        sql = text(f"""
+            SELECT COUNT(*) FROM monitor_gp_sssj_{date_str}
+            WHERE sj = '09:25:00'
+            LIMIT 1
+        """)
+        
+        try:
+            with engine.connect() as conn:
+                count = conn.execute(sql).scalar()
+                return count > 0
+        except Exception as e:
+            logger.warning(f'[蓝名单] 检查数据就绪失败: {e}')
+            return False
+    
+    def _build_wide_table(self, target_date: date) -> pd.DataFrame:
+        """构建竞价宽表"""
+        from gs2026.utils.config_util import get_engine
+        from sqlalchemy import text
+        
+        engine = get_engine()
+        date_str = target_date.strftime('%Y%m%d')
+        
+        # 读取股票竞价数据
+        sql_stock = text(f"""
+            SELECT 
+                code as stock_code,
+                name as stock_name,
+                zgzf as stock_change,
+                cjje as stock_amount
+            FROM monitor_gp_sssj_{date_str}
+            WHERE sj = '09:25:00'
+        """)
+        
+        # 读取债券竞价数据
+        sql_bond = text(f"""
+            SELECT 
+                bond_code as code,
+                bond_name as name,
+                zgzf as bond_change,
+                cjje as bond_amount,
+                stock_code
+            FROM monitor_zq_sssj_{date_str}
+            WHERE sj = '09:25:00'
+        """)
+        
+        with engine.connect() as conn:
+            df_stock = pd.read_sql(sql_stock, conn)
+            df_bond = pd.read_sql(sql_bond, conn)
+        
+        # 关联
+        df = df_bond.merge(
+            df_stock[['stock_code', 'stock_change', 'stock_amount']],
+            on='stock_code',
+            how='left'
+        )
+        
+        # 计算排名
+        df['bond_rank'] = df['bond_change'].rank(ascending=False, method='min').astype(int)
+        df['stock_rank'] = df['stock_change'].rank(ascending=False, method='min').astype(int)
+        
+        return df
+    
+    def _filter_by_mode(self, df: pd.DataFrame, model_id: str, params: Dict, target_date: date) -> pd.DataFrame:
+        """按模式筛选"""
+        if model_id == 'auction1':
+            threshold = params.get('stock_threshold', 5.0)
+            return df[df['stock_change'] > threshold].copy()
+        
+        elif model_id == 'auction2':
+            top_n = params.get('top_n', 10)
+            return df[
+                (df['stock_rank'] <= top_n) & 
+                (df['bond_rank'] <= top_n)
+            ].copy()
+        
+        elif model_id == 'auction3':
+            return df[df['is_new_bond'] == True].copy()
+        
+        return pd.DataFrame()
+    
+    def _build_reason(self, row: pd.Series, model_id: str) -> str:
+        """构建入选理由"""
+        if model_id == 'auction1':
+            return f"正股强势{row['stock_change']:.1f}%"
+        elif model_id == 'auction2':
+            return f"股债双前10（股{int(row['stock_rank'])}/债{int(row['bond_rank'])})"
+        elif model_id == 'auction3':
+            return "新债次日"
+        return ""
+    
+    def _upsert(self, df: pd.DataFrame):
+        """幂等写入"""
+        from gs2026.utils.mysql_util import get_mysql_tool
+        
+        mysql_tool = get_mysql_tool()
+        records = df.to_dict('records')
+        
+        mysql_tool.batch_insert_on_duplicate(
+            self.table_name,
+            records,
+            key_fields=['code', 'buy_date', 'model']
+        )
+        
+        logger.info(f'[蓝名单] upsert完成: {len(records)} 条')
+    
+    def get_list(self, target_date: date) -> List[str]:
+        """获取名单"""
+        from gs2026.utils.config_util import get_engine
+        from sqlalchemy import text
+        
+        engine = get_engine()
+        sql = text(f"""
+            SELECT DISTINCT code FROM {self.table_name}
+            WHERE buy_date = :date
+        """)
+        
+        with engine.connect() as conn:
+            rows = conn.execute(sql, {'date': target_date}).fetchall()
+        
+        return [r[0] for r in rows]
+    
+    def get_details(self, target_date: date) -> Dict[str, Dict]:
+        """获取详情"""
+        from gs2026.utils.config_util import get_engine
+        from sqlalchemy import text
+        
+        engine = get_engine()
+        sql = text(f"""
+            SELECT code, model, mode_name, select_reason,
+                   bond_change, stock_change, bond_rank, stock_rank
+            FROM {self.table_name}
+            WHERE buy_date = :date
+        """)
+        
+        with engine.connect() as conn:
+            rows = conn.execute(sql, {'date': target_date}).fetchall()
+        
+        details = {}
+        for row in rows:
+            code = row[0]
+            details[code] = {
+                'model': row[1],
+                'mode_name': row[2],
+                'reason': row[3],
+                'bond_change': float(row[4]) if row[4] else 0,
+                'stock_change': float(row[5]) if row[5] else 0,
+                'bond_rank': row[6],
+                'stock_rank': row[7]
+            }
+        
+        return details

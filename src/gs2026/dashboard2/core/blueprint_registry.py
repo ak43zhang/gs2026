@@ -21,6 +21,7 @@ class BlueprintRegistry:
         ('gs2026.dashboard2.routes.anomaly', 'anomaly_bp', None, False),
         ('gs2026.dashboard2.routes.analysis', 'analysis_bp', None, False),
         ('gs2026.dashboard2.routes.monitor', 'monitor_bp', '/api/monitor', True),
+        ('gs2026.dashboard2.routes.bond_list_routes', 'bond_list_bp', '/api', True),
         ('gs2026.dashboard2.routes.backtest', 'backtest_bp', None, False),
         ('gs2026.dashboard2.routes.stock_bond_mapping', 'bp', None, False),
         ('gs2026.dashboard2.routes.red_list', 'bp', None, False),

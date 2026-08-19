@@ -2120,6 +2120,25 @@ def get_bond_ranking():
         # 【停攻时长】实时模式补充停攻时长（时间轴模式已在_get_ranking_fast中计算）
         if not time_str:
             data = _enrich_stop_duration(data, 'bond', actual_date, query_time)
+        
+        # 【新增】名单权重覆盖：计算最高权重颜色
+        try:
+            from ..services.bond_list_registry import BondListRegistry
+            codes = [item.get('code', '') for item in data if item.get('code')]
+            if codes:
+                color_map = BondListRegistry.batch_get_colors(codes, actual_date)
+                for item in data:
+                    code = item.get('code', '')
+                    color = color_map.get(code, 'none')
+                    item['list_color'] = color
+                    item['list_weight'] = {
+                        'green': 9, 'blue': 2, 'yellow': 1, 'none': 0
+                    }.get(color, 0)
+        except Exception as e:
+            logger.warning(f"名单权重覆盖失败: {e}")
+            for item in data:
+                item['list_color'] = 'none'
+                item['list_weight'] = 0
 
         # 【修复】格式化价格为2位小数字符串，避免前端精度问题
         for item in data:
