@@ -5232,12 +5232,13 @@
             } catch (e) { console.warn('[买卖点] 写入操作记录失败(不影响主功能):', e); }
         }
 
-        // ---- 卖点条件配置（4条件 + OR/AND，默认OR）----
+        // ---- 卖点条件配置（5条件 + OR/AND，默认OR）----
         const SELL_CONDITION_DEFS = [
-            { key: 'stop_duration_gt', label: '停攻时长大于(秒)', defThreshold: 300, defEnabled: true },
-            { key: 'drawdown_gt',      label: '涨幅回撤大于(%)',  defThreshold: 2.0, defEnabled: true },
-            { key: 'count_rank_gt',    label: '累计次数排行超过', defThreshold: 10,  defEnabled: false },
-            { key: 'amount_rank_gt',   label: '金额排行超过',     defThreshold: 10,  defEnabled: false },
+            { key: 'stop_duration_gt',   label: '停攻时长大于(秒)',   defThreshold: 300,  defEnabled: true },
+            { key: 'drawdown_gt',        label: '涨幅回撤大于(%)',    defThreshold: 2.0,  defEnabled: true },
+            { key: 'count_rank_gt',      label: '累计次数排行超过',   defThreshold: 10,   defEnabled: false },
+            { key: 'amount_rank_gt',     label: '金额排行超过',       defThreshold: 10,   defEnabled: false },
+            { key: 'anchor_drawback_gt', label: '锚定点回撤大于(%)',   defThreshold: 0.4,  defEnabled: true },  // 【回撤展示】新增
         ];
         function loadSellConfig() {
             try {
@@ -5304,6 +5305,15 @@
                     case 'amount_rank_gt': {
                         const rank = getBondRankByField(allData, item.code || item.bond_code, 'amount');
                         pass = rank > th; detail = `金额排名第${rank}>${th}`;
+                        break;
+                    }
+                    case 'anchor_drawback_gt': {
+                        // 【回撤展示】锚定点回撤条件
+                        const state = _bondAnchorState[item.code || item.bond_code];
+                        if (state && state.drawback > 0) {
+                            pass = state.drawback > th;
+                            detail = `锚定回撤${state.drawback.toFixed(2)}%>${th}%`;
+                        }
                         break;
                     }
                 }
