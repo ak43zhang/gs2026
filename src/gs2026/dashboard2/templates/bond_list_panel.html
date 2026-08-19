@@ -1,4 +1,4 @@
-<!-- 模式清单独立页面 - 借鉴智能选股风格 -->
+<!-- 模式清单独立页面 - 标签切换版 -->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -16,6 +16,21 @@
         .sub-nav-btn.active { background: #007bff; color: #fff; }
         .sub-nav-btn:not(.active) { color: #333; background: #e9ecef; }
         
+        /* 标签切换 */
+        .list-tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 2px solid #e8e8e8; }
+        .list-tab { padding: 12px 24px; border: none; background: transparent; cursor: pointer; font-size: 14px; font-weight: 500; color: #666; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.2s; }
+        .list-tab:hover { color: #1890ff; }
+        .list-tab.active { color: #1890ff; border-bottom-color: #1890ff; background: #e6f7ff; }
+        .list-tab .emoji { margin-right: 6px; }
+        
+        /* 主内容区 */
+        .app-main { padding: 20px; max-width: 1400px; margin: 0 auto; }
+        
+        /* 面包屑 */
+        .breadcrumb { margin-bottom: 20px; font-size: 14px; color: #666; }
+        .breadcrumb a { color: #007bff; text-decoration: none; }
+        .breadcrumb a:hover { text-decoration: underline; }
+        
         /* 操作栏 */
         .action-bar { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
         .action-bar-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
@@ -26,12 +41,10 @@
         .btn { padding: 10px 24px; border-radius: 6px; border: none; cursor: pointer; font-size: 14px; font-weight: 500; transition: all 0.2s; display: inline-flex; align-items: center; gap: 8px; }
         .btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
         .btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; box-shadow: none; }
-        .btn-primary { background: #52c41a; color: #fff; }
-        .btn-primary:hover { background: #389e0d; }
-        .btn-secondary { background: #1890ff; color: #fff; }
-        .btn-secondary:hover { background: #096dd9; }
-        .btn-default { background: #f0f0f0; color: #666; }
-        .btn-default:hover { background: #d9d9d9; }
+        .btn-green { background: #52c41a; color: #fff; }
+        .btn-green:hover { background: #389e0d; }
+        .btn-blue { background: #1890ff; color: #fff; }
+        .btn-blue:hover { background: #096dd9; }
         
         /* 状态显示 */
         .status-box { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: #f6ffed; border: 1px solid #b7eb8f; border-radius: 6px; margin-top: 16px; }
@@ -52,7 +65,6 @@
         .stat-card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
         .stat-value { font-size: 32px; font-weight: 700; color: #1a1a1a; margin-bottom: 4px; }
         .stat-label { font-size: 13px; color: #666; }
-        .stat-change { font-size: 12px; color: #52c41a; margin-top: 4px; }
         
         /* 分组展示 */
         .group-section { margin-bottom: 24px; }
@@ -73,7 +85,6 @@
         
         /* 代码样式 */
         .code-cell { font-family: 'Consolas', monospace; font-size: 14px; font-weight: 600; color: #1a1a1a; }
-        .name-cell { color: #666; }
         .model-badge { display: inline-block; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 500; }
         .model-badge.green { background: #f6ffed; color: #389e0d; border: 1px solid #b7eb8f; }
         .model-badge.blue { background: #e6f7ff; color: #096dd9; border: 1px solid #91d5ff; }
@@ -82,12 +93,6 @@
         /* 涨幅显示 */
         .change-positive { color: #f5222d; font-weight: 600; }
         .change-negative { color: #52c41a; font-weight: 600; }
-        
-        /* 空状态 */
-        .empty-state { text-align: center; padding: 60px 20px; }
-        .empty-state-icon { font-size: 64px; margin-bottom: 16px; }
-        .empty-state-title { font-size: 16px; color: #1a1a1a; margin-bottom: 8px; }
-        .empty-state-desc { font-size: 13px; color: #666; }
         
         /* 日志区域 */
         .log-container { background: #1a1a1a; border-radius: 8px; padding: 16px; margin-top: 16px; max-height: 200px; overflow-y: auto; }
@@ -98,6 +103,8 @@
         
         /* 隐藏 */
         .hidden { display: none !important; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
     </style>
 </head>
 <body>
@@ -119,132 +126,166 @@
         </div>
         
         <!-- 主内容 -->
-        <main class="app-main" style="padding: 20px; max-width: 1400px; margin: 0 auto;">
+        <main class="app-main">
             <!-- 面包屑 -->
-            <div class="breadcrumb" style="margin-bottom: 20px; font-size: 14px; color: #666;">
-                <a href="/stock-picker" style="color: #007bff; text-decoration: none;">智能选股</a>
+            <div class="breadcrumb">
+                <a href="/stock-picker">智能选股</a>
                 <span style="margin: 0 8px; color: #ccc;">></span>
                 <span>模式清单</span>
             </div>
             
-            <!-- 绿名单操作区 -->
-            <div class="action-bar">
-                <div class="action-bar-header">
-                    <div>
-                        <div class="action-bar-title">🟢 绿名单</div>
-                        <div class="action-bar-desc">基于技术面分析的债券筛选策略，包含6种模式</div>
+            <!-- 名单标签切换 -->
+            <div class="list-tabs">
+                <button class="list-tab active" onclick="switchListTab('green')">
+                    <span class="emoji">🟢</span>绿名单
+                </button>
+                <button class="list-tab" onclick="switchListTab('blue')">
+                    <span class="emoji">🔵</span>蓝名单
+                </button>
+            </div>
+            
+            <!-- 绿名单内容 -->
+            <div id="green-tab" class="tab-content active">
+                <!-- 绿名单操作区 -->
+                <div class="action-bar">
+                    <div class="action-bar-header">
+                        <div>
+                            <div class="action-bar-title">🟢 绿名单</div>
+                            <div class="action-bar-desc">基于技术面分析的债券筛选策略，包含6种模式</div>
+                        </div>
+                        <button class="btn btn-green" id="green-generate-btn" onclick="generateGreenList()">
+                            <span>▶</span> 生成绿名单
+                        </button>
                     </div>
-                    <button class="btn btn-primary" id="green-generate-btn" onclick="generateGreenList()">
-                        <span>▶</span> 生成绿名单
-                    </button>
-                </div>
-                
-                <!-- 状态显示 -->
-                <div id="green-status-box" class="status-box hidden">
-                    <span class="status-icon" id="green-status-icon">⏳</span>
-                    <span class="status-text" id="green-status-text">准备执行</span>
-                    <span class="status-detail" id="green-status-detail"></span>
-                </div>
-                
-                <!-- 进度条 -->
-                <div id="green-progress-container" class="progress-container hidden">
-                    <div class="progress-bar">
-                        <div class="progress-fill" id="green-progress-fill" style="width: 0%"></div>
+                    
+                    <!-- 状态显示 -->
+                    <div id="green-status-box" class="status-box hidden">
+                        <span class="status-icon" id="green-status-icon">⏳</span>
+                        <span class="status-text" id="green-status-text">准备执行</span>
+                        <span class="status-detail" id="green-status-detail"></span>
                     </div>
-                    <div class="progress-text" id="green-progress-text">0%</div>
-                </div>
-                
-                <!-- 执行日志 -->
-                <div id="green-log-container" class="log-container hidden">
-                    <div id="green-logs"></div>
-                </div>
-            </div>
-            
-            <!-- 绿名单统计 -->
-            <div class="stats-grid" id="green-stats" style="display: none;">
-                <div class="stat-card">
-                    <div class="stat-value" id="green-total-count">0</div>
-                    <div class="stat-label">总计债券</div>
-                </div>
-                <div class="stat-card" id="green-stat-model1" style="display: none;">
-                    <div class="stat-value" id="green-count-model1">0</div>
-                    <div class="stat-label">模式1：均线突破</div>
-                </div>
-                <div class="stat-card" id="green-stat-model2" style="display: none;">
-                    <div class="stat-value" id="green-count-model2">0</div>
-                    <div class="stat-label">模式2：量价齐升</div>
-                </div>
-                <div class="stat-card" id="green-stat-model3" style="display: none;">
-                    <div class="stat-value" id="green-count-model3">0</div>
-                    <div class="stat-label">模式3：强赎数据</div>
-                </div>
-                <div class="stat-card" id="green-stat-model4" style="display: none;">
-                    <div class="stat-value" id="green-count-model4">0</div>
-                    <div class="stat-label">模式4：底部反弹</div>
-                </div>
-                <div class="stat-card" id="green-stat-model5" style="display: none;">
-                    <div class="stat-value" id="green-count-model5">0</div>
-                    <div class="stat-label">模式5：顶点上引线</div>
-                </div>
-                <div class="stat-card" id="green-stat-model6" style="display: none;">
-                    <div class="stat-value" id="green-count-model6">0</div>
-                    <div class="stat-label">模式6：高点不做多</div>
-                </div>
-            </div>
-            
-            <!-- 绿名单分组展示 -->
-            <div id="green-results" style="display: none;">
-                <!-- 各模式分组将动态生成 -->
-            </div>
-            
-            <!-- 蓝名单操作区 -->
-            <div class="action-bar">
-                <div class="action-bar-header">
-                    <div>
-                        <div class="action-bar-title">🔵 蓝名单</div>
-                        <div class="action-bar-desc">基于9:25竞价数据的债券筛选策略（9:26后可用）</div>
+                    
+                    <!-- 进度条 -->
+                    <div id="green-progress-container" class="progress-container hidden">
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="green-progress-fill" style="width: 0%"></div>
+                        </div>
+                        <div class="progress-text" id="green-progress-text">0%</div>
                     </div>
-                    <button class="btn btn-secondary" id="blue-generate-btn" onclick="generateBlueList()">
-                        <span>▶</span> 生成蓝名单
-                    </button>
+                    
+                    <!-- 执行日志 -->
+                    <div id="green-log-container" class="log-container hidden">
+                        <div id="green-logs"></div>
+                    </div>
                 </div>
                 
-                <!-- 状态显示 -->
-                <div id="blue-status-box" class="status-box hidden">
-                    <span class="status-icon" id="blue-status-icon">⏳</span>
-                    <span class="status-text" id="blue-status-text">准备执行</span>
-                    <span class="status-detail" id="blue-status-detail"></span>
+                <!-- 绿名单统计 -->
+                <div class="stats-grid" id="green-stats" style="display: none;">
+                    <div class="stat-card">
+                        <div class="stat-value" id="green-total-count">0</div>
+                        <div class="stat-label">总计债券</div>
+                    </div>
+                    <div class="stat-card" id="green-stat-model1" style="display: none;">
+                        <div class="stat-value" id="green-count-model1">0</div>
+                        <div class="stat-label">模式1：均线突破</div>
+                    </div>
+                    <div class="stat-card" id="green-stat-model2" style="display: none;">
+                        <div class="stat-value" id="green-count-model2">0</div>
+                        <div class="stat-label">模式2：量价齐升</div>
+                    </div>
+                    <div class="stat-card" id="green-stat-model3" style="display: none;">
+                        <div class="stat-value" id="green-count-model3">0</div>
+                        <div class="stat-label">模式3：强赎数据</div>
+                    </div>
+                    <div class="stat-card" id="green-stat-model4" style="display: none;">
+                        <div class="stat-value" id="green-count-model4">0</div>
+                        <div class="stat-label">模式4：底部反弹</div>
+                    </div>
+                    <div class="stat-card" id="green-stat-model5" style="display: none;">
+                        <div class="stat-value" id="green-count-model5">0</div>
+                        <div class="stat-label">模式5：顶点上引线</div>
+                    </div>
+                    <div class="stat-card" id="green-stat-model6" style="display: none;">
+                        <div class="stat-value" id="green-count-model6">0</div>
+                        <div class="stat-label">模式6：高点不做多</div>
+                    </div>
                 </div>
+                
+                <!-- 绿名单分组展示 -->
+                <div id="green-results" style="display: none;"></div>
             </div>
             
-            <!-- 蓝名单统计 -->
-            <div class="stats-grid" id="blue-stats" style="display: none;">
-                <div class="stat-card">
-                    <div class="stat-value" id="blue-total-count">0</div>
-                    <div class="stat-label">总计债券</div>
+            <!-- 蓝名单内容 -->
+            <div id="blue-tab" class="tab-content">
+                <!-- 蓝名单操作区 -->
+                <div class="action-bar">
+                    <div class="action-bar-header">
+                        <div>
+                            <div class="action-bar-title">🔵 蓝名单</div>
+                            <div class="action-bar-desc">基于9:25竞价数据的债券筛选策略（9:26后可用）</div>
+                        </div>
+                        <button class="btn btn-blue" id="blue-generate-btn" onclick="generateBlueList()">
+                            <span>▶</span> 生成蓝名单
+                        </button>
+                    </div>
+                    
+                    <!-- 状态显示 -->
+                    <div id="blue-status-box" class="status-box hidden">
+                        <span class="status-icon" id="blue-status-icon">⏳</span>
+                        <span class="status-text" id="blue-status-text">准备执行</span>
+                        <span class="status-detail" id="blue-status-detail"></span>
+                    </div>
                 </div>
-                <div class="stat-card" id="blue-stat-auction1" style="display: none;">
-                    <div class="stat-value" id="blue-count-auction1">0</div>
-                    <div class="stat-label">股票强势</div>
+                
+                <!-- 蓝名单统计 -->
+                <div class="stats-grid" id="blue-stats" style="display: none;">
+                    <div class="stat-card">
+                        <div class="stat-value" id="blue-total-count">0</div>
+                        <div class="stat-label">总计债券</div>
+                    </div>
+                    <div class="stat-card" id="blue-stat-auction1" style="display: none;">
+                        <div class="stat-value" id="blue-count-auction1">0</div>
+                        <div class="stat-label">股票强势</div>
+                    </div>
+                    <div class="stat-card" id="blue-stat-auction2" style="display: none;">
+                        <div class="stat-value" id="blue-count-auction2">0</div>
+                        <div class="stat-label">股债双强</div>
+                    </div>
+                    <div class="stat-card" id="blue-stat-auction3" style="display: none;">
+                        <div class="stat-value" id="blue-count-auction3">0</div>
+                        <div class="stat-label">新债次日</div>
+                    </div>
                 </div>
-                <div class="stat-card" id="blue-stat-auction2" style="display: none;">
-                    <div class="stat-value" id="blue-count-auction2">0</div>
-                    <div class="stat-label">股债双强</div>
-                </div>
-                <div class="stat-card" id="blue-stat-auction3" style="display: none;">
-                    <div class="stat-value" id="blue-count-auction3">0</div>
-                    <div class="stat-label">新债次日</div>
-                </div>
-            </div>
-            
-            <!-- 蓝名单分组展示 -->
-            <div id="blue-results" style="display: none;">
-                <!-- 各模式分组将动态生成 -->
+                
+                <!-- 蓝名单分组展示 -->
+                <div id="blue-results" style="display: none;"></div>
             </div>
         </main>
     </div>
 
 <script>
+// 切换名单标签
+function switchListTab(color) {
+    // 切换标签样式
+    document.querySelectorAll('.list-tab').forEach(tab => {
+        tab.classList.remove('active');
+    });
+    event.target.closest('.list-tab').classList.add('active');
+    
+    // 切换内容
+    document.querySelectorAll('.tab-content').forEach(content => {
+        content.classList.remove('active');
+    });
+    document.getElementById(`${color}-tab`).classList.add('active');
+    
+    // 加载数据
+    if (color === 'green') {
+        loadGreenListDetail();
+    } else {
+        loadBlueListDetail();
+    }
+}
+
 // ========== 绿名单 ==========
 
 async function generateGreenList() {
@@ -257,7 +298,6 @@ async function generateGreenList() {
     const progressFill = document.getElementById('green-progress-fill');
     const progressText = document.getElementById('green-progress-text');
     const logContainer = document.getElementById('green-log-container');
-    const logsDiv = document.getElementById('green-logs');
     
     btn.disabled = true;
     statusBox.classList.remove('hidden');
@@ -286,7 +326,7 @@ async function generateGreenList() {
         statusBox.classList.add('running');
         statusIcon.textContent = '⏳';
         statusText.textContent = '执行中...';
-        addLog('green-logs', '绿名单生成已启动，execution_id: ' + res.execution_id, 'info');
+        addLog('green-logs', '绿名单生成已启动', 'info');
         
         // 轮询状态
         const executionId = res.execution_id;
@@ -307,34 +347,28 @@ async function generateGreenList() {
                 if (statusRes.status === 'completed') {
                     clearInterval(pollInterval);
                     statusBox.classList.remove('running');
-                    statusBox.classList.remove('error');
                     statusIcon.textContent = '✅';
                     statusText.textContent = '完成';
                     const result = statusRes.result || {};
                     statusDetail.textContent = `共 ${result.count || 0} 只债券`;
-                    addLog('green-logs', `完成: ${result.count || 0} 只债券`, 'success');
-                    progressContainer.classList.add('hidden');
+                    addLog('green-logs', `完成: ${result.count || 0} 只`, 'success');
                     loadGreenListDetail();
                     btn.disabled = false;
                 } else if (statusRes.status === 'failed') {
                     clearInterval(pollInterval);
-                    statusBox.classList.remove('running');
                     statusBox.classList.add('error');
                     statusIcon.textContent = '❌';
                     statusText.textContent = '失败';
                     statusDetail.textContent = statusRes.step || '未知错误';
                     addLog('green-logs', '失败: ' + (statusRes.step || '未知错误'), 'error');
-                    progressContainer.classList.add('hidden');
                     btn.disabled = false;
                 }
             } catch (e) {
                 clearInterval(pollInterval);
-                statusBox.classList.remove('running');
                 statusBox.classList.add('error');
                 statusIcon.textContent = '❌';
                 statusText.textContent = '轮询失败';
                 addLog('green-logs', '轮询失败: ' + e.message, 'error');
-                progressContainer.classList.add('hidden');
                 btn.disabled = false;
             }
         }, 1000);
@@ -352,10 +386,7 @@ async function loadGreenListDetail() {
     try {
         const res = await fetch('/api/bond-list/detail?color=green').then(r => r.json());
         
-        if (!res.success) {
-            addLog('green-logs', '加载详情失败: ' + (res.error || '未知错误'), 'error');
-            return;
-        }
+        if (!res.success) return;
         
         // 显示统计
         document.getElementById('green-stats').style.display = 'grid';
@@ -377,10 +408,8 @@ async function loadGreenListDetail() {
         
         // 分组展示
         renderGreenGroups(res.codes || [], res.details || {});
-        
-        addLog('green-logs', `加载详情完成: ${res.count} 只`, 'success');
     } catch (e) {
-        addLog('green-logs', '加载详情失败: ' + e.message, 'error');
+        console.error('加载绿名单失败:', e);
     }
 }
 
@@ -388,7 +417,6 @@ function renderGreenGroups(codes, details) {
     const container = document.getElementById('green-results');
     container.style.display = 'block';
     
-    // 按模式分组
     const groups = {};
     for (const code of codes) {
         const detail = details[code] || {};
@@ -397,21 +425,18 @@ function renderGreenGroups(codes, details) {
         groups[model].push({code, ...detail});
     }
     
-    // 模式名称映射
     const modelNames = {
         '1': '模式1：均线突破',
         '2': '模式2：量价齐升',
         '3': '模式3：强赎数据',
         '4': '模式4：底部反弹',
         '5': '模式5：顶点上引线',
-        '6': '模式6：高点不做多',
-        'other': '其他'
+        '6': '模式6：高点不做多'
     };
     
     let html = '';
     for (const [model, items] of Object.entries(groups)) {
         if (items.length === 0) continue;
-        
         html += `
         <div class="group-section">
             <div class="group-header">
@@ -421,13 +446,7 @@ function renderGreenGroups(codes, details) {
             </div>
             <div class="table-container">
                 <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>债券代码</th>
-                            <th>入选理由</th>
-                            <th>模式</th>
-                        </tr>
-                    </thead>
+                    <thead><tr><th>债券代码</th><th>入选理由</th><th>模式</th></tr></thead>
                     <tbody>
                         ${items.map(item => `
                         <tr>
@@ -439,10 +458,8 @@ function renderGreenGroups(codes, details) {
                     </tbody>
                 </table>
             </div>
-        </div>
-        `;
+        </div>`;
     }
-    
     container.innerHTML = html;
 }
 
@@ -495,21 +512,20 @@ async function loadBlueListDetail() {
         
         if (!res.success) return;
         
-        // 显示统计
         document.getElementById('blue-stats').style.display = 'grid';
         document.getElementById('blue-total-count').textContent = res.count || 0;
         
-        // 各模式统计
         const byModel = res.by_model || {};
-        const modelMap = {
-            'auction1': 'auction1',
-            'auction2': 'auction2',
-            'auction3': 'auction3'
-        };
-        for (const [model, key] of Object.entries(modelMap)) {
-            const count = byModel[model] || 0;
-            const statCard = document.getElementById(`blue-stat-${key}`);
-            const countEl = document.getElementById(`blue-count-${key}`);
+        const auctions = [
+            {key: 'auction1', id: 'auction1', name: '股票强势'},
+            {key: 'auction2', id: 'auction2', name: '股债双强'},
+            {key: 'auction3', id: 'auction3', name: '新债次日'}
+        ];
+        
+        for (const a of auctions) {
+            const count = byModel[a.key] || 0;
+            const statCard = document.getElementById(`blue-stat-${a.id}`);
+            const countEl = document.getElementById(`blue-count-${a.id}`);
             if (count > 0) {
                 statCard.style.display = 'block';
                 countEl.textContent = count;
@@ -518,10 +534,9 @@ async function loadBlueListDetail() {
             }
         }
         
-        // 分组展示
         renderBlueGroups(res.codes || [], res.details || {});
     } catch (e) {
-        console.error('加载蓝名单详情失败:', e);
+        console.error('加载蓝名单失败:', e);
     }
 }
 
@@ -529,7 +544,6 @@ function renderBlueGroups(codes, details) {
     const container = document.getElementById('blue-results');
     container.style.display = 'block';
     
-    // 按模式分组
     const groups = {};
     const modelNames = {
         'auction1': '股票强势',
@@ -547,7 +561,6 @@ function renderBlueGroups(codes, details) {
     let html = '';
     for (const [model, items] of Object.entries(groups)) {
         if (items.length === 0) continue;
-        
         html += `
         <div class="group-section">
             <div class="group-header">
@@ -557,15 +570,7 @@ function renderBlueGroups(codes, details) {
             </div>
             <div class="table-container">
                 <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>债券代码</th>
-                            <th>竞价模式</th>
-                            <th>正股涨幅</th>
-                            <th>债券涨幅</th>
-                            <th>入选理由</th>
-                        </tr>
-                    </thead>
+                    <thead><tr><th>债券代码</th><th>竞价模式</th><th>正股涨幅</th><th>债券涨幅</th><th>入选理由</th></tr></thead>
                     <tbody>
                         ${items.map(item => `
                         <tr>
@@ -579,10 +584,8 @@ function renderBlueGroups(codes, details) {
                     </tbody>
                 </table>
             </div>
-        </div>
-        `;
+        </div>`;
     }
-    
     container.innerHTML = html;
 }
 
@@ -598,10 +601,10 @@ function addLog(containerId, message, type = 'info') {
     container.scrollTop = container.scrollHeight;
 }
 
-// 页面加载时尝试加载已有数据
+// 页面加载时
+window.switchListTab = switchListTab;
 document.addEventListener('DOMContentLoaded', function() {
     loadGreenListDetail();
-    loadBlueListDetail();
 });
 </script>
 </body>

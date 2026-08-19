@@ -141,28 +141,42 @@ class BlueBondExecutor(BondListExecutor):
             logger.warning(f'[蓝名单] 查询新债失败: {e}')
             return set()
     
-    def _check_data_ready(self, target_date: date) -> bool:
-        """检查竞价数据是否就绪"""
+    def _get_auction_time(self, target_date: date) -> str:
+        """
+        查询竞价数据写入的具体时间
+        
+        返回格式：HH:MM:SS 或 None（未找到）
+        """
         from gs2026.utils.config_util import get_engine
         from sqlalchemy import text
         
         engine = get_engine()
         date_str = target_date.strftime('%Y%m%d')
         
-        # 检查股票竞价数据表是否存在且有数据
+        # 查询股票竞价表，获取09:25左右的时间
+        # 按时间排序，取最早的一条（应该接近09:25）
         sql = text(f"""
-            SELECT COUNT(*) FROM monitor_gp_sssj_{date_str}
-            WHERE sj = '09:25:00'
+            SELECT DISTINCT time 
+            FROM monitor_gp_sssj_{date_str}
+            WHERE time >= '09:25:00' AND time < '09:30:00'
+            ORDER BY time ASC
             LIMIT 1
         """)
         
         try:
             with engine.connect() as conn:
-                count = conn.execute(sql).scalar()
-                return count > 0
+                row = conn.execute(sql).fetchone()
+                if row:
+                    return row[0]
         except Exception as e:
-            logger.warning(f'[蓝名单] 检查数据就绪失败: {e}')
-            return False
+            logger.warning(f'[蓝名单] 查询竞价时间失败: {e}')
+        
+        return None
+    
+    def _check_data_ready(self, target_date: date) -> bool:
+        """检查竞价数据是否就绪"""
+        auction_time = self._get_auction_time(target_date)
+        return auction_time is not None
     
     def _build_wide_table(self, target_date: date) -> pd.DataFrame:
         """构建竞价宽表"""
@@ -172,7 +186,15 @@ class BlueBondExecutor(BondListExecutor):
         engine = get_engine()
         date_str = target_date.strftime('%Y%m%d')
         
-        # 读取股票竞价数据
+        # 先获取竞价时间
+        auction_time = self._get_auction_time(target_date)
+        if not auction_time:
+            logger.warning(f'[蓝名单] 未找到竞价时间')
+            return pd.DataFrame()
+        
+        logger.info(f'[蓝名单] 使用竞价时间: {auction_time}')
+        
+        # 读取股票竞价数据（使用time字段）
         sql_stock = text(f"""
             SELECT 
                 code as stock_code,
@@ -180,10 +202,10 @@ class BlueBondExecutor(BondListExecutor):
                 zgzf as stock_change,
                 cjje as stock_amount
             FROM monitor_gp_sssj_{date_str}
-            WHERE sj = '09:25:00'
+            WHERE time = :auction_time
         """)
         
-        # 读取债券竞价数据
+        # 读取债券竞价数据（使用time字段）
         sql_bond = text(f"""
             SELECT 
                 bond_code as code,
@@ -192,11 +214,12 @@ class BlueBondExecutor(BondListExecutor):
                 cjje as bond_amount,
                 stock_code
             FROM monitor_zq_sssj_{date_str}
-            WHERE sj = '09:25:00'
+            WHERE time = :auction_time
         """)
         
         with engine.connect() as conn:
-            df_stock = pd.read_sql(sql_stock, conn)
+            df_stock = pd.read_sql(sql_stock, conn, params={'auction_time': auction_time})
+            df_bond = pd.read_sql(sql_bond, conn, params={'auction_time': auction_time})
             df_bond = pd.read_sql(sql_bond, conn)
         
         # 关联
