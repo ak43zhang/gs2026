@@ -1,179 +1,291 @@
-<!-- 模式清单独立页面 -->
-<div id="bond-list-panel" class="feature-panel">
+<!-- 模式清单独立页面 - 借鉴智能选股风格 -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>模式清单 - GS2026</title>
     <style>
-        .bond-list-tabs {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 15px;
-            border-bottom: 1px solid #ddd;
-            padding-bottom: 10px;
-        }
-        .bond-list-tab {
-            padding: 8px 16px;
-            cursor: pointer;
-            border: none;
-            background: #f0f0f0;
-            border-radius: 4px;
-            font-size: 14px;
-        }
-        .bond-list-tab.active {
-            background: #1890ff;
-            color: white;
-        }
-        .bond-list-content {
-            display: none;
-        }
-        .bond-list-content.active {
-            display: block;
-        }
-        .bond-list-toolbar {
-            margin-bottom: 15px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        .bond-list-btn {
-            padding: 8px 16px;
-            cursor: pointer;
-            border: none;
-            border-radius: 4px;
-            font-size: 14px;
-        }
-        .bond-list-btn:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
-        }
-        .green-btn {
-            background: #52c41a;
-            color: white;
-        }
-        .blue-btn {
-            background: #1890ff;
-            color: white;
-        }
-        .bond-list-status {
-            color: #666;
-            font-size: 13px;
-        }
-        .bond-list-table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 13px;
-        }
-        .bond-list-table th,
-        .bond-list-table td {
-            padding: 8px 12px;
-            text-align: left;
-            border-bottom: 1px solid #eee;
-        }
-        .bond-list-table th {
-            background: #f5f5f5;
-            font-weight: 600;
-        }
-        .bond-list-table tr:hover {
-            background: #f9f9f9;
-        }
-        .progress-bar {
-            width: 200px;
-            height: 8px;
-            background: #e0e0e0;
-            border-radius: 4px;
-            overflow: hidden;
-            display: none;
-        }
-        .progress-fill {
-            height: 100%;
-            background: #52c41a;
-            width: 0%;
-            transition: width 0.3s;
-        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; min-height: 100vh; }
+        
+        /* 主容器 */
+        .app { min-height: 100vh; display: flex; flex-direction: column; }
+        
+        /* 头部导航 */
+        .app-header { background: #fff; border-bottom: 1px solid #e8e8e8; padding: 0 24px; height: 64px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; }
+        .app-title { font-size: 20px; font-weight: 600; color: #1a1a1a; display: flex; align-items: center; gap: 10px; }
+        .app-title-icon { width: 36px; height: 36px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18px; }
+        
+        /* 子导航 */
+        .sub-nav { background: #fff; border-bottom: 1px solid #e8e8e8; padding: 0 24px; }
+        .sub-nav-inner { max-width: 1400px; margin: 0 auto; display: flex; gap: 4px; padding: 12px 0; }
+        .sub-nav-btn { padding: 8px 20px; border-radius: 6px; text-decoration: none; font-size: 14px; font-weight: 500; transition: all 0.2s; border: none; cursor: pointer; }
+        .sub-nav-btn:hover { background: #f0f0f0; }
+        .sub-nav-btn.active { background: #1890ff; color: #fff; }
+        .sub-nav-btn:not(.active) { color: #666; background: transparent; }
+        
+        /* 主内容区 */
+        .app-main { flex: 1; padding: 24px; max-width: 1400px; margin: 0 auto; width: 100%; }
+        
+        /* 面包屑 */
+        .breadcrumb { margin-bottom: 20px; font-size: 14px; color: #666; }
+        .breadcrumb a { color: #1890ff; text-decoration: none; }
+        .breadcrumb a:hover { text-decoration: underline; }
+        .breadcrumb-separator { margin: 0 8px; color: #ccc; }
+        
+        /* 操作栏 */
+        .action-bar { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .action-bar-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+        .action-bar-title { font-size: 16px; font-weight: 600; color: #1a1a1a; display: flex; align-items: center; gap: 8px; }
+        .action-bar-desc { font-size: 13px; color: #666; margin-top: 4px; }
+        
+        /* 按钮 */
+        .btn { padding: 10px 24px; border-radius: 6px; border: none; cursor: pointer; font-size: 14px; font-weight: 500; transition: all 0.2s; display: inline-flex; align-items: center; gap: 8px; }
+        .btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+        .btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; box-shadow: none; }
+        .btn-primary { background: #52c41a; color: #fff; }
+        .btn-primary:hover { background: #389e0d; }
+        .btn-secondary { background: #1890ff; color: #fff; }
+        .btn-secondary:hover { background: #096dd9; }
+        .btn-default { background: #f0f0f0; color: #666; }
+        .btn-default:hover { background: #d9d9d9; }
+        
+        /* 状态显示 */
+        .status-box { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: #f6ffed; border: 1px solid #b7eb8f; border-radius: 6px; margin-top: 16px; }
+        .status-box.error { background: #fff2f0; border-color: #ffccc7; }
+        .status-box.running { background: #e6f7ff; border-color: #91d5ff; }
+        .status-icon { font-size: 20px; }
+        .status-text { font-size: 14px; color: #1a1a1a; }
+        .status-detail { font-size: 12px; color: #666; margin-left: auto; }
+        
+        /* 进度条 */
+        .progress-container { margin-top: 12px; }
+        .progress-bar { height: 8px; background: #f0f0f0; border-radius: 4px; overflow: hidden; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #52c41a, #73d13d); border-radius: 4px; transition: width 0.3s ease; }
+        .progress-text { font-size: 12px; color: #666; margin-top: 6px; text-align: right; }
+        
+        /* 统计卡片 */
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 20px; }
+        .stat-card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .stat-value { font-size: 32px; font-weight: 700; color: #1a1a1a; margin-bottom: 4px; }
+        .stat-label { font-size: 13px; color: #666; }
+        .stat-change { font-size: 12px; color: #52c41a; margin-top: 4px; }
+        
+        /* 分组展示 */
+        .group-section { margin-bottom: 24px; }
+        .group-header { display: flex; align-items: center; gap: 12px; padding: 16px 20px; background: #f8f9fa; border-radius: 8px 8px 0 0; border: 1px solid #e8e8e8; border-bottom: none; }
+        .group-icon { width: 32px; height: 32px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+        .group-icon.green { background: #f6ffed; }
+        .group-icon.blue { background: #e6f7ff; }
+        .group-title { font-size: 16px; font-weight: 600; color: #1a1a1a; }
+        .group-count { font-size: 13px; color: #666; margin-left: auto; background: #fff; padding: 4px 12px; border-radius: 12px; }
+        
+        /* 表格 */
+        .table-container { background: #fff; border-radius: 0 0 8px 8px; border: 1px solid #e8e8e8; overflow: hidden; }
+        .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .data-table th { background: #fafafa; padding: 14px 16px; text-align: left; font-weight: 600; color: #1a1a1a; border-bottom: 1px solid #e8e8e8; white-space: nowrap; }
+        .data-table td { padding: 14px 16px; border-bottom: 1px solid #f0f0f0; vertical-align: middle; }
+        .data-table tr:hover { background: #f6ffed; }
+        .data-table tr:last-child td { border-bottom: none; }
+        
+        /* 代码样式 */
+        .code-cell { font-family: 'Consolas', monospace; font-size: 14px; font-weight: 600; color: #1a1a1a; }
+        .name-cell { color: #666; }
+        .model-badge { display: inline-block; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+        .model-badge.green { background: #f6ffed; color: #389e0d; border: 1px solid #b7eb8f; }
+        .model-badge.blue { background: #e6f7ff; color: #096dd9; border: 1px solid #91d5ff; }
+        .reason-cell { color: #666; font-size: 13px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        
+        /* 涨幅显示 */
+        .change-positive { color: #f5222d; font-weight: 600; }
+        .change-negative { color: #52c41a; font-weight: 600; }
+        
+        /* 空状态 */
+        .empty-state { text-align: center; padding: 60px 20px; }
+        .empty-state-icon { font-size: 64px; margin-bottom: 16px; }
+        .empty-state-title { font-size: 16px; color: #1a1a1a; margin-bottom: 8px; }
+        .empty-state-desc { font-size: 13px; color: #666; }
+        
+        /* 日志区域 */
+        .log-container { background: #1a1a1a; border-radius: 8px; padding: 16px; margin-top: 16px; max-height: 200px; overflow-y: auto; }
+        .log-line { font-family: 'Consolas', monospace; font-size: 12px; color: #a0a0a0; line-height: 1.6; }
+        .log-line.success { color: #52c41a; }
+        .log-line.error { color: #ff4d4f; }
+        .log-line.info { color: #69c0ff; }
+        
+        /* 隐藏 */
+        .hidden { display: none !important; }
     </style>
-
-    <!-- 标签切换 -->
-    <div class="bond-list-tabs">
-        <button class="bond-list-tab active" data-color="green" onclick="switchBondListTab('green')">
-            🟢 绿名单
-        </button>
-        <button class="bond-list-tab" data-color="blue" onclick="switchBondListTab('blue')">
-            🔵 蓝名单
-        </button>
-    </div>
-
-    <!-- 绿名单内容 -->
-    <div id="green-content" class="bond-list-content active">
-        <div class="bond-list-toolbar">
-            <button id="green-generate-btn" class="bond-list-btn green-btn" onclick="generateGreenList()">
-                🟢 生成绿名单
-            </button>
-            <span id="green-status" class="bond-list-status">点击生成</span>
-            <div class="progress-bar" id="green-progress">
-                <div class="progress-fill"></div>
+</head>
+<body>
+    <div class="app">
+        <!-- 头部 -->
+        <header class="app-header">
+            <div class="app-title">
+                <div class="app-title-icon">📝</div>
+                <span>模式清单</span>
             </div>
-        </div>
-        <table class="bond-list-table">
-            <thead>
-                <tr>
-                    <th>代码</th>
-                    <th>名称</th>
-                    <th>模式</th>
-                    <th>理由</th>
-                </tr>
-            </thead>
-            <tbody id="green-tbody"></tbody>
-        </table>
+        </header>
+        
+        <!-- 子导航 -->
+        <nav class="sub-nav">
+            <div class="sub-nav-inner">
+                <a href="/stock-picker" class="sub-nav-btn">🎯 交叉行概选股</a>
+                <a href="/stock-picker#ztb" class="sub-nav-btn">📈 涨停行概选股</a>
+                <a href="/range-analysis" class="sub-nav-btn">📊 区间测算</a>
+                <a href="/backtrace" class="sub-nav-btn">🔍 股债交集回溯</a>
+                <button class="sub-nav-btn active" id="tab-bondlist">📝 模式清单</button>
+            </div>
+        </nav>
+        
+        <!-- 主内容 -->
+        <main class="app-main">
+            <!-- 面包屑 -->
+            <div class="breadcrumb">
+                <a href="/">首页</a>
+                <span class="breadcrumb-separator">></span>
+                <span>模式清单</span>
+            </div>
+            
+            <!-- 绿名单操作区 -->
+            <div class="action-bar">
+                <div class="action-bar-header">
+                    <div>
+                        <div class="action-bar-title">🟢 绿名单</div>
+                        <div class="action-bar-desc">基于技术面分析的债券筛选策略，包含6种模式</div>
+                    </div>
+                    <button class="btn btn-primary" id="green-generate-btn" onclick="generateGreenList()">
+                        <span>▶</span> 生成绿名单
+                    </button>
+                </div>
+                
+                <!-- 状态显示 -->
+                <div id="green-status-box" class="status-box hidden">
+                    <span class="status-icon" id="green-status-icon">⏳</span>
+                    <span class="status-text" id="green-status-text">准备执行</span>
+                    <span class="status-detail" id="green-status-detail"></span>
+                </div>
+                
+                <!-- 进度条 -->
+                <div id="green-progress-container" class="progress-container hidden">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="green-progress-fill" style="width: 0%"></div>
+                    </div>
+                    <div class="progress-text" id="green-progress-text">0%</div>
+                </div>
+                
+                <!-- 执行日志 -->
+                <div id="green-log-container" class="log-container hidden">
+                    <div id="green-logs"></div>
+                </div>
+            </div>
+            
+            <!-- 绿名单统计 -->
+            <div class="stats-grid" id="green-stats" style="display: none;">
+                <div class="stat-card">
+                    <div class="stat-value" id="green-total-count">0</div>
+                    <div class="stat-label">总计债券</div>
+                </div>
+                <div class="stat-card" id="green-stat-model1" style="display: none;">
+                    <div class="stat-value" id="green-count-model1">0</div>
+                    <div class="stat-label">模式1：均线突破</div>
+                </div>
+                <div class="stat-card" id="green-stat-model2" style="display: none;">
+                    <div class="stat-value" id="green-count-model2">0</div>
+                    <div class="stat-label">模式2：量价齐升</div>
+                </div>
+                <div class="stat-card" id="green-stat-model3" style="display: none;">
+                    <div class="stat-value" id="green-count-model3">0</div>
+                    <div class="stat-label">模式3：强赎数据</div>
+                </div>
+                <div class="stat-card" id="green-stat-model4" style="display: none;">
+                    <div class="stat-value" id="green-count-model4">0</div>
+                    <div class="stat-label">模式4：底部反弹</div>
+                </div>
+                <div class="stat-card" id="green-stat-model5" style="display: none;">
+                    <div class="stat-value" id="green-count-model5">0</div>
+                    <div class="stat-label">模式5：顶点上引线</div>
+                </div>
+                <div class="stat-card" id="green-stat-model6" style="display: none;">
+                    <div class="stat-value" id="green-count-model6">0</div>
+                    <div class="stat-label">模式6：高点不做多</div>
+                </div>
+            </div>
+            
+            <!-- 绿名单分组展示 -->
+            <div id="green-results" style="display: none;">
+                <!-- 各模式分组将动态生成 -->
+            </div>
+            
+            <!-- 蓝名单操作区 -->
+            <div class="action-bar">
+                <div class="action-bar-header">
+                    <div>
+                        <div class="action-bar-title">🔵 蓝名单</div>
+                        <div class="action-bar-desc">基于9:25竞价数据的债券筛选策略（9:26后可用）</div>
+                    </div>
+                    <button class="btn btn-secondary" id="blue-generate-btn" onclick="generateBlueList()">
+                        <span>▶</span> 生成蓝名单
+                    </button>
+                </div>
+                
+                <!-- 状态显示 -->
+                <div id="blue-status-box" class="status-box hidden">
+                    <span class="status-icon" id="blue-status-icon">⏳</span>
+                    <span class="status-text" id="blue-status-text">准备执行</span>
+                    <span class="status-detail" id="blue-status-detail"></span>
+                </div>
+            </div>
+            
+            <!-- 蓝名单统计 -->
+            <div class="stats-grid" id="blue-stats" style="display: none;">
+                <div class="stat-card">
+                    <div class="stat-value" id="blue-total-count">0</div>
+                    <div class="stat-label">总计债券</div>
+                </div>
+                <div class="stat-card" id="blue-stat-auction1" style="display: none;">
+                    <div class="stat-value" id="blue-count-auction1">0</div>
+                    <div class="stat-label">股票强势</div>
+                </div>
+                <div class="stat-card" id="blue-stat-auction2" style="display: none;">
+                    <div class="stat-value" id="blue-count-auction2">0</div>
+                    <div class="stat-label">股债双强</div>
+                </div>
+                <div class="stat-card" id="blue-stat-auction3" style="display: none;">
+                    <div class="stat-value" id="blue-count-auction3">0</div>
+                    <div class="stat-label">新债次日</div>
+                </div>
+            </div>
+            
+            <!-- 蓝名单分组展示 -->
+            <div id="blue-results" style="display: none;">
+                <!-- 各模式分组将动态生成 -->
+            </div>
+        </main>
     </div>
-
-    <!-- 蓝名单内容 -->
-    <div id="blue-content" class="bond-list-content">
-        <div class="bond-list-toolbar">
-            <button id="blue-generate-btn" class="bond-list-btn blue-btn" onclick="generateBlueList()">
-                🔵 生成蓝名单
-            </button>
-            <span id="blue-status" class="bond-list-status">点击生成（9:26后可用）</span>
-        </div>
-        <table class="bond-list-table">
-            <thead>
-                <tr>
-                    <th>代码</th>
-                    <th>名称</th>
-                    <th>竞价模式</th>
-                    <th>股涨幅</th>
-                    <th>债涨幅</th>
-                    <th>理由</th>
-                </tr>
-            </thead>
-            <tbody id="blue-tbody"></tbody>
-        </table>
-    </div>
-</div>
 
 <script>
-// 切换标签
-function switchBondListTab(color) {
-    document.querySelectorAll('.bond-list-tab').forEach(tab => {
-        tab.classList.remove('active');
-    });
-    document.querySelectorAll('.bond-list-content').forEach(content => {
-        content.classList.remove('active');
-    });
-    
-    document.querySelector(`[data-color="${color}"]`).classList.add('active');
-    document.getElementById(`${color}-content`).classList.add('active');
-    
-    // 加载已有数据
-    loadBondListDetail(color);
-}
+// ========== 绿名单 ==========
 
-// 生成绿名单（异步轮询）
 async function generateGreenList() {
     const btn = document.getElementById('green-generate-btn');
-    const status = document.getElementById('green-status');
-    const progress = document.getElementById('green-progress');
-    const fill = progress.querySelector('.progress-fill');
+    const statusBox = document.getElementById('green-status-box');
+    const statusIcon = document.getElementById('green-status-icon');
+    const statusText = document.getElementById('green-status-text');
+    const statusDetail = document.getElementById('green-status-detail');
+    const progressContainer = document.getElementById('green-progress-container');
+    const progressFill = document.getElementById('green-progress-fill');
+    const progressText = document.getElementById('green-progress-text');
+    const logContainer = document.getElementById('green-log-container');
+    const logsDiv = document.getElementById('green-logs');
     
     btn.disabled = true;
-    status.textContent = '启动中...';
-    progress.style.display = 'block';
+    statusBox.classList.remove('hidden');
+    progressContainer.classList.remove('hidden');
+    logContainer.classList.remove('hidden');
+    
+    addLog('green-logs', '启动绿名单生成...', 'info');
     
     try {
         const res = await fetch('/api/bond-list/generate', {
@@ -183,10 +295,19 @@ async function generateGreenList() {
         }).then(r => r.json());
         
         if (!res.success) {
-            status.textContent = '启动失败: ' + (res.error || '未知错误');
+            statusBox.classList.add('error');
+            statusIcon.textContent = '❌';
+            statusText.textContent = '启动失败';
+            statusDetail.textContent = res.error || '未知错误';
+            addLog('green-logs', '启动失败: ' + (res.error || '未知错误'), 'error');
             btn.disabled = false;
             return;
         }
+        
+        statusBox.classList.add('running');
+        statusIcon.textContent = '⏳';
+        statusText.textContent = '执行中...';
+        addLog('green-logs', '绿名单生成已启动，execution_id: ' + res.execution_id, 'info');
         
         // 轮询状态
         const executionId = res.execution_id;
@@ -195,43 +316,170 @@ async function generateGreenList() {
                 const statusRes = await fetch(`/api/bond-list/status?execution_id=${executionId}`)
                     .then(r => r.json());
                 
-                status.textContent = statusRes.step || '执行中...';
-                fill.style.width = (statusRes.progress || 0) + '%';
+                statusText.textContent = statusRes.step || '执行中...';
+                const progress = statusRes.progress || 0;
+                progressFill.style.width = progress + '%';
+                progressText.textContent = progress + '%';
+                
+                if (statusRes.step) {
+                    addLog('green-logs', statusRes.step, 'info');
+                }
                 
                 if (statusRes.status === 'completed') {
                     clearInterval(pollInterval);
+                    statusBox.classList.remove('running');
+                    statusBox.classList.remove('error');
+                    statusIcon.textContent = '✅';
+                    statusText.textContent = '完成';
                     const result = statusRes.result || {};
-                    status.textContent = `完成: ${result.count || 0}只`;
-                    progress.style.display = 'none';
-                    loadBondListDetail('green');
+                    statusDetail.textContent = `共 ${result.count || 0} 只债券`;
+                    addLog('green-logs', `完成: ${result.count || 0} 只债券`, 'success');
+                    progressContainer.classList.add('hidden');
+                    loadGreenListDetail();
                     btn.disabled = false;
                 } else if (statusRes.status === 'failed') {
                     clearInterval(pollInterval);
-                    status.textContent = '失败: ' + (statusRes.step || '未知错误');
-                    progress.style.display = 'none';
+                    statusBox.classList.remove('running');
+                    statusBox.classList.add('error');
+                    statusIcon.textContent = '❌';
+                    statusText.textContent = '失败';
+                    statusDetail.textContent = statusRes.step || '未知错误';
+                    addLog('green-logs', '失败: ' + (statusRes.step || '未知错误'), 'error');
+                    progressContainer.classList.add('hidden');
                     btn.disabled = false;
                 }
             } catch (e) {
                 clearInterval(pollInterval);
-                status.textContent = '轮询失败';
-                progress.style.display = 'none';
+                statusBox.classList.remove('running');
+                statusBox.classList.add('error');
+                statusIcon.textContent = '❌';
+                statusText.textContent = '轮询失败';
+                addLog('green-logs', '轮询失败: ' + e.message, 'error');
+                progressContainer.classList.add('hidden');
                 btn.disabled = false;
             }
         }, 1000);
         
     } catch (e) {
-        status.textContent = '请求失败';
+        statusBox.classList.add('error');
+        statusIcon.textContent = '❌';
+        statusText.textContent = '请求失败';
+        addLog('green-logs', '请求失败: ' + e.message, 'error');
         btn.disabled = false;
     }
 }
 
-// 生成蓝名单（同步）
+async function loadGreenListDetail() {
+    try {
+        const res = await fetch('/api/bond-list/detail?color=green').then(r => r.json());
+        
+        if (!res.success) {
+            addLog('green-logs', '加载详情失败: ' + (res.error || '未知错误'), 'error');
+            return;
+        }
+        
+        // 显示统计
+        document.getElementById('green-stats').style.display = 'grid';
+        document.getElementById('green-total-count').textContent = res.count || 0;
+        
+        // 各模式统计
+        const byModel = res.by_model || {};
+        for (let i = 1; i <= 6; i++) {
+            const count = byModel[i.toString()] || 0;
+            const statCard = document.getElementById(`green-stat-model${i}`);
+            const countEl = document.getElementById(`green-count-model${i}`);
+            if (count > 0) {
+                statCard.style.display = 'block';
+                countEl.textContent = count;
+            } else {
+                statCard.style.display = 'none';
+            }
+        }
+        
+        // 分组展示
+        renderGreenGroups(res.codes || [], res.details || {});
+        
+        addLog('green-logs', `加载详情完成: ${res.count} 只`, 'success');
+    } catch (e) {
+        addLog('green-logs', '加载详情失败: ' + e.message, 'error');
+    }
+}
+
+function renderGreenGroups(codes, details) {
+    const container = document.getElementById('green-results');
+    container.style.display = 'block';
+    
+    // 按模式分组
+    const groups = {};
+    for (const code of codes) {
+        const detail = details[code] || {};
+        const model = detail.primary_model || 'other';
+        if (!groups[model]) groups[model] = [];
+        groups[model].push({code, ...detail});
+    }
+    
+    // 模式名称映射
+    const modelNames = {
+        '1': '模式1：均线突破',
+        '2': '模式2：量价齐升',
+        '3': '模式3：强赎数据',
+        '4': '模式4：底部反弹',
+        '5': '模式5：顶点上引线',
+        '6': '模式6：高点不做多',
+        'other': '其他'
+    };
+    
+    let html = '';
+    for (const [model, items] of Object.entries(groups)) {
+        if (items.length === 0) continue;
+        
+        html += `
+        <div class="group-section">
+            <div class="group-header">
+                <div class="group-icon green">🟢</div>
+                <div class="group-title">${modelNames[model] || '模式' + model}</div>
+                <div class="group-count">${items.length} 只</div>
+            </div>
+            <div class="table-container">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>债券代码</th>
+                            <th>入选理由</th>
+                            <th>模式</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${items.map(item => `
+                        <tr>
+                            <td class="code-cell">${item.code}</td>
+                            <td class="reason-cell">${item.reason || '-'}</td>
+                            <td><span class="model-badge green">模式${item.primary_model || '-'}</span></td>
+                        </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        `;
+    }
+    
+    container.innerHTML = html;
+}
+
+// ========== 蓝名单 ==========
+
 async function generateBlueList() {
     const btn = document.getElementById('blue-generate-btn');
-    const status = document.getElementById('blue-status');
+    const statusBox = document.getElementById('blue-status-box');
+    const statusIcon = document.getElementById('blue-status-icon');
+    const statusText = document.getElementById('blue-status-text');
+    const statusDetail = document.getElementById('blue-status-detail');
     
     btn.disabled = true;
-    status.textContent = '生成中...';
+    statusBox.classList.remove('hidden');
+    statusIcon.textContent = '⏳';
+    statusText.textContent = '生成中...';
     
     try {
         const res = await fetch('/api/bond-list/generate', {
@@ -241,61 +489,141 @@ async function generateBlueList() {
         }).then(r => r.json());
         
         if (res.success) {
-            status.textContent = `完成: ${res.count}只`;
-            loadBondListDetail('blue');
+            statusBox.classList.remove('error');
+            statusIcon.textContent = '✅';
+            statusText.textContent = '完成';
+            statusDetail.textContent = `共 ${res.count} 只债券`;
+            loadBlueListDetail();
         } else {
-            status.textContent = '失败: ' + (res.error || '未知错误');
+            statusBox.classList.add('error');
+            statusIcon.textContent = '❌';
+            statusText.textContent = '失败';
+            statusDetail.textContent = res.error || '未知错误';
         }
     } catch (e) {
-        status.textContent = '请求失败';
+        statusBox.classList.add('error');
+        statusIcon.textContent = '❌';
+        statusText.textContent = '请求失败';
+        statusDetail.textContent = e.message;
     } finally {
         btn.disabled = false;
     }
 }
 
-// 加载名单详情
-async function loadBondListDetail(color) {
+async function loadBlueListDetail() {
     try {
-        const res = await fetch(`/api/bond-list/detail?color=${color}`).then(r => r.json());
+        const res = await fetch('/api/bond-list/detail?color=blue').then(r => r.json());
         
         if (!res.success) return;
         
-        const tbody = document.getElementById(`${color}-tbody`);
-        tbody.innerHTML = '';
+        // 显示统计
+        document.getElementById('blue-stats').style.display = 'grid';
+        document.getElementById('blue-total-count').textContent = res.count || 0;
         
-        const details = res.details || {};
-        
-        for (const code of res.codes || []) {
-            const detail = details[code] || {};
-            const row = document.createElement('tr');
-            
-            if (color === 'green') {
-                row.innerHTML = `
-                    <td>${code}</td>
-                    <td>${detail.name || '-'}</td>
-                    <td>${detail.primary_model || '-'}</td>
-                    <td>${detail.reason || '-'}</td>
-                `;
-            } else if (color === 'blue') {
-                row.innerHTML = `
-                    <td>${code}</td>
-                    <td>${detail.mode_name || '-'}</td>
-                    <td>${detail.model || '-'}</td>
-                    <td>${detail.stock_change ? detail.stock_change.toFixed(2) + '%' : '-'}</td>
-                    <td>${detail.bond_change ? detail.bond_change.toFixed(2) + '%' : '-'}</td>
-                    <td>${detail.reason || '-'}</td>
-                `;
+        // 各模式统计
+        const byModel = res.by_model || {};
+        const modelMap = {
+            'auction1': 'auction1',
+            'auction2': 'auction2',
+            'auction3': 'auction3'
+        };
+        for (const [model, key] of Object.entries(modelMap)) {
+            const count = byModel[model] || 0;
+            const statCard = document.getElementById(`blue-stat-${key}`);
+            const countEl = document.getElementById(`blue-count-${key}`);
+            if (count > 0) {
+                statCard.style.display = 'block';
+                countEl.textContent = count;
+            } else {
+                statCard.style.display = 'none';
             }
-            
-            tbody.appendChild(row);
         }
+        
+        // 分组展示
+        renderBlueGroups(res.codes || [], res.details || {});
     } catch (e) {
-        console.error('加载名单失败:', e);
+        console.error('加载蓝名单详情失败:', e);
     }
 }
 
-// 页面加载时初始化
+function renderBlueGroups(codes, details) {
+    const container = document.getElementById('blue-results');
+    container.style.display = 'block';
+    
+    // 按模式分组
+    const groups = {};
+    const modelNames = {
+        'auction1': '股票强势',
+        'auction2': '股债双强',
+        'auction3': '新债次日'
+    };
+    
+    for (const code of codes) {
+        const detail = details[code] || {};
+        const model = detail.model || 'other';
+        if (!groups[model]) groups[model] = [];
+        groups[model].push({code, ...detail});
+    }
+    
+    let html = '';
+    for (const [model, items] of Object.entries(groups)) {
+        if (items.length === 0) continue;
+        
+        html += `
+        <div class="group-section">
+            <div class="group-header">
+                <div class="group-icon blue">🔵</div>
+                <div class="group-title">${modelNames[model] || model}</div>
+                <div class="group-count">${items.length} 只</div>
+            </div>
+            <div class="table-container">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>债券代码</th>
+                            <th>竞价模式</th>
+                            <th>正股涨幅</th>
+                            <th>债券涨幅</th>
+                            <th>入选理由</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${items.map(item => `
+                        <tr>
+                            <td class="code-cell">${item.code}</td>
+                            <td><span class="model-badge blue">${item.mode_name || '-'}</span></td>
+                            <td class="${item.stock_change > 0 ? 'change-positive' : 'change-negative'}">${item.stock_change ? item.stock_change.toFixed(2) + '%' : '-'}</td>
+                            <td class="${item.bond_change > 0 ? 'change-positive' : 'change-negative'}">${item.bond_change ? item.bond_change.toFixed(2) + '%' : '-'}</td>
+                            <td class="reason-cell">${item.reason || '-'}</td>
+                        </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        `;
+    }
+    
+    container.innerHTML = html;
+}
+
+// ========== 工具函数 ==========
+
+function addLog(containerId, message, type = 'info') {
+    const container = document.getElementById(containerId);
+    const line = document.createElement('div');
+    line.className = `log-line ${type}`;
+    const time = new Date().toLocaleTimeString('zh-CN', {hour12: false});
+    line.textContent = `[${time}] ${message}`;
+    container.appendChild(line);
+    container.scrollTop = container.scrollHeight;
+}
+
+// 页面加载时尝试加载已有数据
 document.addEventListener('DOMContentLoaded', function() {
-    loadBondListDetail('green');
+    loadGreenListDetail();
+    loadBlueListDetail();
 });
 </script>
+</body>
+</html>
