@@ -1399,6 +1399,7 @@
         let _sliderDebounce = null;
         let _isPageVisible = true;  // 页面可见性状态
         let _userFixedTime = null;  // 用户手动固定的时间点，null=未固定
+        let _bondAnchorState = {};  // 【回撤展示】锚定点状态：maxPrice, totalChange, drawback
 
         (function initDatePicker() {
             const p = document.getElementById('date-picker');
@@ -5115,6 +5116,83 @@
             } catch (e) { console.warn('[买卖点] 保存锚点失败:', e); }
         }
 
+        // 【回撤展示】重启后从后端恢复锚定点最高点
+        async function restoreAnchorStateFromHistory() {
+            const anchors = loadBuyAnchors();
+            const date = getAnchorTradeDate();
+            for (const code in anchors.bond) {
+                const st = anchors.bond[code];
+                if (!st || !st.anchor) continue;
+                try {
+                    const res = await fetch(`/api/monitor/bond-max-since?code=${code}&date=${date}&time=${st.anchorTime}`).then(r => r.json());
+                    if (res.success && res.max_price) {
+                        _bondAnchorState[code] = {
+                            anchorPrice: st.anchor.price,
+                            anchorTime: st.anchorTime,
+                            maxPrice: res.max_price,
+                            currentPrice: null,
+                            totalChange: 0,
+                            drawback: 0,
+                            _triggered: false
+                        };
+                    } else {
+                        // 无历史数据，用锚定价作为初始最高
+                        _bondAnchorState[code] = {
+                            anchorPrice: st.anchor.price,
+                            anchorTime: st.anchorTime,
+                            maxPrice: st.anchor.price,
+                            currentPrice: null,
+                            totalChange: 0,
+                            drawback: 0,
+                            _triggered: false
+                        };
+                    }
+                } catch (e) {
+                    console.warn('[回撤展示] 恢复锚定点失败:', code, e);
+                    _bondAnchorState[code] = {
+                        anchorPrice: st.anchor.price,
+                        anchorTime: st.anchorTime,
+                        maxPrice: st.anchor.price,
+                        currentPrice: null,
+                        totalChange: 0,
+                        drawback: 0,
+                        _triggered: false
+                    };
+                }
+            }
+            console.log('[回撤展示] 已恢复', Object.keys(_bondAnchorState).length, '个锚定点');
+        }
+
+        // 【回撤展示】实时更新锚定点回撤数据
+        function updateAnchorDrawback(code, currentPrice, currentChangePct) {
+            const state = _bondAnchorState[code];
+            if (!state) return;
+            
+            // 更新最高点
+            if (currentPrice > state.maxPrice) {
+                state.maxPrice = currentPrice;
+            }
+            state.currentPrice = currentPrice;
+            
+            // 计算总涨幅（使用传入的涨跌幅更准，否则用价格计算）
+            if (currentChangePct !== undefined && currentChangePct !== null) {
+                state.totalChange = parseFloat(currentChangePct) || 0;
+            } else {
+                state.totalChange = ((currentPrice - state.anchorPrice) / state.anchorPrice) * 100;
+            }
+            
+            // 计算回撤（最高→当前）
+            const drawback = ((state.maxPrice - currentPrice) / state.maxPrice) * 100;
+            state.drawback = Math.max(0, drawback);
+            
+            // 卖点触发检查（复用配置）
+            const threshold = (_config && _config.sell_drawback_threshold) || 0.4;
+            if (state.drawback >= threshold && !state._triggered) {
+                state._triggered = true;
+                playSellAlert();
+            }
+        }
+
         // ---- 操作记录读写（历史留存，不清除）----
         function loadSellLog() {
             try {
@@ -5292,6 +5370,16 @@
                 };
                 saveBuyAnchors(anchors);
                 appendSellLog(code, item.name, 'buy', item);
+                // 【回撤展示】初始化锚定点状态
+                _bondAnchorState[code] = {
+                    anchorPrice: parseFloat(item.price) || 0,
+                    anchorTime: getAnchorLogTime(),
+                    maxPrice: parseFloat(item.price) || 0,
+                    currentPrice: parseFloat(item.price) || 0,
+                    totalChange: parseFloat(item.change_pct) || 0,
+                    drawback: 0,
+                    _triggered: false
+                };
                 // 【★锚定填单】华泰半自动填单（仅白→绿；历史模式此函数已提前 return）
                 fillHuaTaiBuy(code, item.name);
             } else {
@@ -5299,6 +5387,8 @@
                 appendSellLog(code, (item && item.name) || code, 'close', item || cur.anchor);
                 delete anchors.bond[code];
                 saveBuyAnchors(anchors);
+                // 【回撤展示】清理状态
+                delete _bondAnchorState[code];
             }
             rerenderBondRanking();
         }
@@ -5312,26 +5402,56 @@
             if (st) {
                 if (st.state === 'green') {
                     dotClass = 'anchor-dot-green';
-                    // 浮盈亏 = 当前涨幅 - 买点涨幅
+                    // 【回撤展示】总涨幅|回撤
                     if (item) {
-                        const pnl = (parseFloat(item.change_pct) || 0) - (parseFloat(st.anchor.change_pct) || 0);
-                        const pcls = pnl > 0 ? 'change-pct-up' : (pnl < 0 ? 'change-pct-down' : '');
-                        const ptxt = (pnl > 0 ? '+' : '') + pnl.toFixed(2) + '%';
-                        floatPnl = `<span class="anchor-pnl ${pcls}">${ptxt}</span>`;
-                        title = `买点涨幅${st.anchor.change_pct.toFixed(2)}% @ ${st.anchorTime}｜浮盈亏${ptxt}`;
+                        // 更新回撤数据
+                        const currentPrice = parseFloat(item.price) || 0;
+                        const currentChange = parseFloat(item.change_pct) || 0;
+                        updateAnchorDrawback(code, currentPrice, currentChange);
+                        
+                        const state = _bondAnchorState[code];
+                        if (state) {
+                            const total = state.totalChange;
+                            const sign = total >= 0 ? '+' : '';
+                            const drawbackStr = state.drawback > 0 ? `↓${state.drawback.toFixed(2)}%` : '-';
+                            const pcls = total > 0 ? 'change-pct-up' : (total < 0 ? 'change-pct-down' : '');
+                            floatPnl = `<span class="anchor-pnl ${pcls}">${sign}${total.toFixed(2)}%|${drawbackStr}</span>`;
+                            title = `买点${st.anchor.price.toFixed(2)} @ ${st.anchorTime}｜最高${state.maxPrice.toFixed(2)}｜回撤${state.drawback.toFixed(2)}%｜点击解除`;
+                        } else {
+                            // 状态未恢复，用旧格式
+                            const pnl = (parseFloat(item.change_pct) || 0) - (parseFloat(st.anchor.change_pct) || 0);
+                            const pcls = pnl > 0 ? 'change-pct-up' : (pnl < 0 ? 'change-pct-down' : '');
+                            const ptxt = (pnl > 0 ? '+' : '') + pnl.toFixed(2) + '%';
+                            floatPnl = `<span class="anchor-pnl ${pcls}">${ptxt}</span>`;
+                            title = `买点涨幅${st.anchor.change_pct.toFixed(2)}% @ ${st.anchorTime}｜浮盈亏${ptxt}`;
+                        }
                     }
                 } else if (st.state === 'red') {
                     dotClass = 'anchor-dot-red';
-                    // 【红点】卖点已触发，仍显示浮盈亏 = 当前涨幅 - 买点涨幅
-                    const sig = item ? checkBondSellSignal(item, st.anchor, allData) : { reasons: [] };
+                    // 【红点】卖点已触发，仍显示回撤
                     if (item) {
-                        const pnl = (parseFloat(item.change_pct) || 0) - (parseFloat(st.anchor.change_pct) || 0);
-                        const pcls = pnl > 0 ? 'change-pct-up' : (pnl < 0 ? 'change-pct-down' : '');
-                        const ptxt = (pnl > 0 ? '+' : '') + pnl.toFixed(2) + '%';
-                        floatPnl = `<span class="anchor-pnl ${pcls}">${ptxt}</span>`;
-                        title = `卖点触发：${sig.reasons.join('；') || '(条件已变化)'}｜浮盈亏${ptxt}｜点击解除`;
+                        const currentPrice = parseFloat(item.price) || 0;
+                        const currentChange = parseFloat(item.change_pct) || 0;
+                        updateAnchorDrawback(code, currentPrice, currentChange);
+                        
+                        const state = _bondAnchorState[code];
+                        const sig = item ? checkBondSellSignal(item, st.anchor, allData) : { reasons: [] };
+                        if (state) {
+                            const total = state.totalChange;
+                            const sign = total >= 0 ? '+' : '';
+                            const drawbackStr = state.drawback > 0 ? `↓${state.drawback.toFixed(2)}%` : '-';
+                            const pcls = total > 0 ? 'change-pct-up' : (total < 0 ? 'change-pct-down' : '');
+                            floatPnl = `<span class="anchor-pnl ${pcls}">${sign}${total.toFixed(2)}%|${drawbackStr}</span>`;
+                            title = `卖点触发：${sig.reasons.join('；') || '(条件已变化)'}｜${sign}${total.toFixed(2)}%|${drawbackStr}｜点击解除`;
+                        } else {
+                            const pnl = (parseFloat(item.change_pct) || 0) - (parseFloat(st.anchor.change_pct) || 0);
+                            const pcls = pnl > 0 ? 'change-pct-up' : (pnl < 0 ? 'change-pct-down' : '');
+                            const ptxt = (pnl > 0 ? '+' : '') + pnl.toFixed(2) + '%';
+                            floatPnl = `<span class="anchor-pnl ${pcls}">${ptxt}</span>`;
+                            title = `卖点触发：${sig.reasons.join('；') || '(条件已变化)'}｜浮盈亏${ptxt}｜点击解除`;
+                        }
                     } else {
-                        title = `卖点触发：${sig.reasons.join('；') || '(条件已变化)'}｜点击解除`;
+                        title = `卖点触发｜点击解除`;
                     }
                 }
             }
@@ -9927,6 +10047,11 @@
         // 页面加载时从MySQL加载方案
         document.addEventListener('DOMContentLoaded', function() {
             loadSchemesFromDB();
+            
+            // 【回撤展示】恢复锚定点状态
+            setTimeout(function() {
+                restoreAnchorStateFromHistory();
+            }, 200);
             
             // 【v5】初始化应用状态
             setTimeout(function() {

@@ -2733,6 +2733,53 @@ def get_bond_kline(bond_code):
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+@monitor_bp.route('/bond-max-since', methods=['GET'])
+def get_bond_max_since():
+    """【回撤展示】查询某债券从某时间后的最高价（重启后恢复用）
+    
+    Query Params:
+        code: 债券代码
+        date: 日期（YYYYMMDD）
+        time: 锚定时间（HH:MM:SS）
+    
+    Returns:
+        {success, max_price}
+    """
+    try:
+        code = request.args.get('code')
+        date = request.args.get('date')
+        anchor_time = request.args.get('time')
+        
+        if not code or not date or not anchor_time:
+            return jsonify({'success': False, 'error': '缺少参数'}), 400
+        
+        date_nodash = date.replace('-', '')
+        table = f"monitor_zq_sssj_{date_nodash}"
+        
+        from sqlalchemy import text
+        engine = _get_shared_engine()
+        
+        sql = text(f"""
+            SELECT MAX(price) as max_price 
+            FROM {table} 
+            WHERE code = :code AND time >= :anchor_time
+        """)
+        
+        with engine.connect() as conn:
+            row = conn.execute(sql, {'code': code, 'anchor_time': anchor_time}).fetchone()
+            max_price = float(row[0]) if row and row[0] else None
+        
+        return jsonify({
+            'success': True,
+            'max_price': max_price,
+            'code': code,
+            'since': anchor_time
+        })
+    except Exception as e:
+        logger.warning(f'[回撤展示] 查询最高价失败: {e}')
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 @monitor_bp.route('/chart-data/bond-batch', methods=['POST'])
 def get_bond_charts_batch():
     """批量获取多只债券分时数据（债券榜单批量分时图弹窗，扩展功能）。

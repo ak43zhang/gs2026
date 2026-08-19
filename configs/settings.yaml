@@ -189,6 +189,10 @@ auth:
   service_type: gs2026         # accounts 表中的 service_type 筛选值
   session_lifetime_days: 365   # session 有效期（天）
 
+# 卖点信号配置
+sell_signals:
+  drawback_threshold: 0.4   # 回撤卖点阈值%，默认0.4
+
 
 
 
