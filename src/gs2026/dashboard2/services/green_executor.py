@@ -193,8 +193,9 @@ class GreenBondExecutor(BondListExecutor):
         from sqlalchemy import text
         
         engine = get_engine()
+        # 只查询实际存在的字段
         sql = text(f"""
-            SELECT code, model, mode_name, select_reason
+            SELECT code, model
             FROM {self.table_name}
             WHERE buy_date = :date
         """)
@@ -205,12 +206,13 @@ class GreenBondExecutor(BondListExecutor):
         details = {}
         for row in rows:
             code = row[0]
+            model = row[1]
             if code not in details:
                 details[code] = {
                     'models': [],
-                    'primary_model': row[1],
-                    'reason': row[3] if row[3] else f"模式{row[1]}"
+                    'primary_model': model,
+                    'reason': f"模式{model}"
                 }
-            details[code]['models'].append(row[1])
+            details[code]['models'].append(model)
         
         return details
