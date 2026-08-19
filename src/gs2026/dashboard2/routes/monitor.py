@@ -2121,12 +2121,18 @@ def get_bond_ranking():
         if not time_str:
             data = _enrich_stop_duration(data, 'bond', actual_date, query_time)
         
-        # 【新增】名单权重覆盖：计算最高权重颜色
+        # 【新增】名单权重覆盖：计算最高权重颜色 + 标记蓝名单
         try:
             from ..services.bond_list_registry import BondListRegistry
+            from datetime import datetime as _dt
+            # actual_date 是字符串('20260819')，转为 date 对象供名单查询
+            _list_date = _dt.strptime(actual_date, '%Y%m%d').date()
             codes = [item.get('code', '') for item in data if item.get('code')]
             if codes:
-                color_map = BondListRegistry.batch_get_colors(codes, actual_date)
+                color_map = BondListRegistry.batch_get_colors(codes, _list_date)
+                # 单独获取蓝名单集合，用于设置 is_blue（与 is_green 展示机制一致）
+                blue_executor = BondListRegistry.get('blue')
+                blue_set = set(blue_executor.get_list(_list_date)) if blue_executor else set()
                 for item in data:
                     code = item.get('code', '')
                     color = color_map.get(code, 'none')
@@ -2134,11 +2140,14 @@ def get_bond_ranking():
                     item['list_weight'] = {
                         'green': 9, 'blue': 2, 'yellow': 1, 'none': 0
                     }.get(color, 0)
+                    # 标记蓝名单（前端展示蓝色行+蓝badge）
+                    item['is_blue'] = code in blue_set
         except Exception as e:
             logger.warning(f"名单权重覆盖失败: {e}")
             for item in data:
                 item['list_color'] = 'none'
                 item['list_weight'] = 0
+                item['is_blue'] = False
 
         # 【修复】格式化价格为2位小数字符串，避免前端精度问题
         for item in data:
@@ -2352,6 +2361,32 @@ def get_ranking_at_time(asset_type):
                     item['is_green'] = False
 
                     item['green_status'] = 'error'
+
+            # 【新增】标记蓝名单（与绿名单展示机制一致）
+
+            try:
+
+                from ..services.bond_list_registry import BondListRegistry
+
+                from datetime import datetime as _dt
+
+                _blue_date = _dt.strptime(actual_date, '%Y%m%d').date()
+
+                blue_executor = BondListRegistry.get('blue')
+
+                blue_set = set(blue_executor.get_list(_blue_date)) if blue_executor else set()
+
+                for item in data:
+
+                    item['is_blue'] = item.get('code', '') in blue_set
+
+            except Exception as e:
+
+                logger.warning(f"at-time蓝名单标记失败: {e}")
+
+                for item in data:
+
+                    item['is_blue'] = False
 
 
 

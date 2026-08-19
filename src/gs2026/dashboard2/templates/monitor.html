@@ -504,6 +504,24 @@
             font-weight: bold;
         }
 
+        /* 蓝名单样式 - 整行蓝色 */
+        .blue-bond-row {
+            color: #1890ff;
+        }
+        .blue-bond-row .code {
+            font-weight: bold;
+        }
+        .blue-badge {
+            display: inline-block;
+            background: #1890ff;
+            color: white;
+            font-size: 10px;
+            padding: 1px 4px;
+            border-radius: 3px;
+            margin-left: 4px;
+            font-weight: bold;
+        }
+
         /* 【新增】实时上攻标记样式 - 红色背景 */
         .realtime-badge {
             display: inline-block;
@@ -3699,10 +3717,14 @@
                 const isGreen = item.is_green === true;
                 const greenRowClass = isGreen ? ' green-bond-row' : '';
                 const greenBadge = isGreen ? '<span class="green-badge">绿</span>' : '';
+                // 蓝名单标记（权重低于绿名单，同时命中时绿名单优先）
+                const isBlue = item.is_blue === true;
+                const blueRowClass = (isBlue && !isGreen) ? ' blue-bond-row' : '';
+                const blueBadge = isBlue ? '<span class="blue-badge">蓝</span>' : '';
                 // 实时上攻标记
                 const isRealtime = item.is_realtime === true;
                 const realtimeBadge = isRealtime ? '<span class="realtime-badge">实</span>' : '';
-                let highlightRowClass = redRowClass || greenRowClass;
+                let highlightRowClass = redRowClass || greenRowClass || blueRowClass;
                 const finalRowClass = rowClass ? rowClass.replace('class="', `class="${highlightRowClass} `) : (highlightRowClass ? ` class="${highlightRowClass}"` : '');
 
                 // 分组排序交替色
@@ -3718,7 +3740,7 @@
                 }
 
                 // 固定列（sticky）
-                const listBadge = isBondRanking ? (realtimeBadge + greenBadge) : redBadge;
+                const listBadge = isBondRanking ? (realtimeBadge + greenBadge + blueBadge) : redBadge;
                 let rowHtml;
                 if (isIndustryRanking) {
                     const indName = item.name || '';
