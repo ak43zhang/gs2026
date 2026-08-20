@@ -307,6 +307,7 @@ def industry_code_component_ths() -> None:
     code_name_df = _safe_read_sql(sql)
     code_name_list = code_name_df.values.tolist()
     for i in code_name_list:
+        conn = None
         try:
             code = i[0]
             name = i[1]
@@ -322,10 +323,10 @@ def industry_code_component_ths() -> None:
                 with engine.begin() as conn:
                     df.to_sql(name=table_name2, con=conn, if_exists='append')
                     logger.info(f"表名：{table_name2}、数量：{df.shape[0]}")
-            conn.commit()
-            conn.close()
-        except TypeError:
-            logger.error("industry_code_component_ths未获取值")
+        except Exception as e:
+            # 捕获所有异常（含 adata 内部 ValueError: substring not found），
+            # 确保单个行业失败不中断整体采集
+            logger.error(f"industry_code_component_ths》》》{i}》》》采集异常: {type(e).__name__}: {e}")
 
 
 def industry_ths() -> None:
@@ -351,8 +352,11 @@ def industry_ths() -> None:
                     with engine.begin() as conn:
                         df.to_sql(name=table_name2, con=conn, if_exists='append')
                         logger.info(f"表名：{table_name2}、数量：{df.shape[0]}")
-            except AttributeError:
-                logger.error(f"data_industry_ths》》》{code}》》》未获取值")
+            except Exception as e:
+                # 捕获所有异常（含 adata 内部 ValueError: substring not found，
+                # 同花顺接口返回非JSON时 text.index('{') 会抛出），
+                # 确保单个行业失败不中断整体采集
+                logger.error(f"data_industry_ths》》》{code} {name}》》》采集异常: {type(e).__name__}: {e}")
         else:
             logger.error(f"data_industry_ths》》》{code}》》》未获取值")
 
