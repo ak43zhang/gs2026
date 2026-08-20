@@ -5190,6 +5190,7 @@
                     if (res.success && res.max_price) {
                         _bondAnchorState[code] = {
                             anchorPrice: st.anchor.price,
+                            anchorChangePct: parseFloat(st.anchor.change_pct) || 0,
                             anchorTime: st.anchorTime,
                             maxPrice: res.max_price,
                             currentPrice: null,
@@ -5201,6 +5202,7 @@
                         // 无历史数据，用锚定价作为初始最高
                         _bondAnchorState[code] = {
                             anchorPrice: st.anchor.price,
+                            anchorChangePct: parseFloat(st.anchor.change_pct) || 0,
                             anchorTime: st.anchorTime,
                             maxPrice: st.anchor.price,
                             currentPrice: null,
@@ -5213,6 +5215,7 @@
                     console.warn('[回撤展示] 恢复锚定点失败:', code, e);
                     _bondAnchorState[code] = {
                         anchorPrice: st.anchor.price,
+                        anchorChangePct: parseFloat(st.anchor.change_pct) || 0,
                         anchorTime: st.anchorTime,
                         maxPrice: st.anchor.price,
                         currentPrice: null,
@@ -5236,11 +5239,16 @@
             }
             state.currentPrice = currentPrice;
             
-            // 计算总涨幅（使用传入的涨跌幅更准，否则用价格计算）
+            // 计算浮盈亏（相对锚定买点，非相对昨收）
+            // 浮盈亏 = 当前涨跌幅 - 锚定时涨跌幅（如 3.4% - 3.18% = 0.22%）
+            const anchorChangePct = state.anchorChangePct || 0;
             if (currentChangePct !== undefined && currentChangePct !== null) {
-                state.totalChange = parseFloat(currentChangePct) || 0;
-            } else {
+                state.totalChange = (parseFloat(currentChangePct) || 0) - anchorChangePct;
+            } else if (state.anchorPrice > 0) {
+                // 无涨跌幅时用价格计算相对买点的盈亏
                 state.totalChange = ((currentPrice - state.anchorPrice) / state.anchorPrice) * 100;
+            } else {
+                state.totalChange = 0;
             }
             
             // 计算回撤（最高→当前）
@@ -5452,10 +5460,11 @@
                 // 【回撤展示】初始化锚定点状态
                 _bondAnchorState[code] = {
                     anchorPrice: parseFloat(item.price) || 0,
+                    anchorChangePct: parseFloat(item.change_pct) || 0,
                     anchorTime: getAnchorLogTime(),
                     maxPrice: parseFloat(item.price) || 0,
                     currentPrice: parseFloat(item.price) || 0,
-                    totalChange: parseFloat(item.change_pct) || 0,
+                    totalChange: 0,
                     drawback: 0,
                     _triggered: false
                 };
