@@ -400,6 +400,7 @@ async function generateGreenList() {
         const startTime = Date.now();
         let lastStep = '';
         let elapsedTimer = null;
+        let unknownCount = 0;  // 【闭环兜底】连续unknown计数，防止状态丢失时无限轮询
         // 每秒更新"已用时"到状态行，让用户明确知道在执行
         elapsedTimer = setInterval(() => {
             const sec = Math.floor((Date.now() - startTime) / 1000);
@@ -444,6 +445,23 @@ async function generateGreenList() {
                     statusDetail.textContent = statusRes.step || '未知错误';
                     addLog('green-logs', '❌ 失败: ' + (statusRes.step || '未知错误'), 'error');
                     btn.disabled = false;
+                } else if (statusRes.status === 'unknown') {
+                    // 【闭环兜底】状态丢失（如服务重启）：连续多次unknown则终止轮询
+                    unknownCount++;
+                    if (unknownCount >= 3) {
+                        clearInterval(pollInterval);
+                        clearInterval(elapsedTimer);
+                        statusBox.classList.add('error');
+                        statusIcon.textContent = '⚠️';
+                        statusText.textContent = '状态丢失';
+                        statusDetail.textContent = '执行状态已丢失（可能服务重启），请刷新查看结果';
+                        addLog('green-logs', '⚠️ 执行状态丢失，可能服务已重启。请点击刷新查看名单结果', 'error');
+                        loadGreenListDetail();  // 尝试加载已有结果
+                        btn.disabled = false;
+                    }
+                } else {
+                    // running等正常状态，重置unknown计数
+                    unknownCount = 0;
                 }
             } catch (e) {
                 clearInterval(pollInterval);

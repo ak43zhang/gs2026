@@ -321,5 +321,5 @@ def main_collection_pipeline(base_date: datetime) -> bool:
 
 
 if __name__ == "__main__":
-    base_date = datetime(2026, 8, 19)
+    base_date = datetime(2026, 8, 20)
     main_collection_pipeline(base_date)

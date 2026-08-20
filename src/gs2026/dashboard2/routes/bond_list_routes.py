@@ -71,11 +71,13 @@ def get_execution_status():
         return jsonify({'success': False, 'error': '缺少execution_id'}), 400
     
     # 绿名单专用状态查询
+    # 【关键】必须用 Registry 单例，与 generate 时同一实例，
+    # 否则 new 新实例拿不到后台线程更新的 _execution_status
     if execution_id.startswith('green_'):
-        from ..services.green_executor import GreenBondExecutor
-        executor = GreenBondExecutor()
-        status = executor.get_execution_status(execution_id)
-        return jsonify(status)
+        executor = BondListRegistry.get('green')
+        if executor and hasattr(executor, 'get_execution_status'):
+            status = executor.get_execution_status(execution_id)
+            return jsonify(status)
     
     return jsonify({'status': 'unknown', 'step': '未知'})
 
