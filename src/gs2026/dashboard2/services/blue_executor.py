@@ -51,16 +51,24 @@ class BlueBondExecutor(BondListExecutor):
         """生成蓝名单"""
         from datetime import datetime
         
-        # 检查时间（09:26后，确保竞价数据已写入）
-        now = datetime.now()
-        if now.hour < 9 or (now.hour == 9 and now.minute < 26):
-            return {
-                'success': False,
-                'error': '竞价数据尚未就绪，请9:26后重试'
-            }
+        today = date.today()
         
-        # 检查数据就绪
+        # 只有当天才检查时间（09:26后）
+        if target_date == today:
+            now = datetime.now()
+            if now.hour < 9 or (now.hour == 9 and now.minute < 26):
+                return {
+                    'success': False,
+                    'error': '竞价数据尚未就绪，请9:26后重试'
+                }
+        
+        # 检查数据就绪（对历史日期，检查表是否存在）
         if not self._check_data_ready(target_date):
+            if target_date < today:
+                return {
+                    'success': False,
+                    'error': f'{target_date} 的竞价数据不存在，无法生成历史蓝名单'
+                }
             return {
                 'success': False,
                 'error': '竞价数据未就绪，请稍后再试'
