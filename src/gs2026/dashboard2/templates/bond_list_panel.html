@@ -27,9 +27,10 @@
         /* 日期选择器 */
         .date-selector-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; padding: 14px 18px; background: #fff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
         .date-label { font-size: 14px; font-weight: 500; color: #1a1a1a; }
-        .date-input { padding: 8px 12px; border: 1px solid #d9d9d9; border-radius: 6px; font-size: 14px; cursor: pointer; transition: border-color 0.2s; }
-        .date-input:hover { border-color: #1890ff; }
-        .date-input:focus { outline: none; border-color: #1890ff; box-shadow: 0 0 0 2px rgba(24,144,255,0.1); }
+        .date-selector-bar .date-input { padding: 8px 12px !important; border: 1px solid #d9d9d9 !important; border-radius: 6px !important; font-size: 14px !important; cursor: pointer; transition: border-color 0.2s; background: #fff !important; color: #1a1a1a !important; min-width: 160px; }
+        .date-selector-bar .date-input:hover { border-color: #1890ff !important; }
+        .date-selector-bar .date-input:focus { outline: none; border-color: #1890ff !important; box-shadow: 0 0 0 2px rgba(24,144,255,0.1); }
+        .date-selector-bar .date-input::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; }
         .btn-date-today { padding: 8px 16px; border: 1px solid #1890ff; background: #fff; color: #1890ff; border-radius: 6px; cursor: pointer; font-size: 13px; transition: all 0.2s; }
         .btn-date-today:hover { background: #1890ff; color: #fff; }
         .date-hint { font-size: 13px; color: #999; margin-left: auto; }
@@ -394,56 +395,72 @@ async function generateGreenList() {
         statusText.textContent = '执行中...';
         addLog('green-logs', '绿名单生成已启动', 'info');
         
-        // 轮询状态
+        // 轮询状态：只在step变化时打印日志，避免刷屏
         const executionId = res.execution_id;
+        const startTime = Date.now();
+        let lastStep = '';
+        let elapsedTimer = null;
+        // 每秒更新"已用时"到状态行，让用户明确知道在执行
+        elapsedTimer = setInterval(() => {
+            const sec = Math.floor((Date.now() - startTime) / 1000);
+            statusDetail.textContent = `已用时 ${sec}s`;
+        }, 1000);
+
         const pollInterval = setInterval(async () => {
             try {
                 const statusRes = await fetch(`/api/bond-list/status?execution_id=${executionId}`)
                     .then(r => r.json());
-                
+
                 statusText.textContent = statusRes.step || '执行中...';
                 const progress = statusRes.progress || 0;
                 progressFill.style.width = progress + '%';
                 progressText.textContent = progress + '%';
-                
-                if (statusRes.step) {
-                    addLog('green-logs', statusRes.step, 'info');
+
+                // 仅当步骤变化时才记录日志（避免重复刷屏）
+                if (statusRes.step && statusRes.step !== lastStep) {
+                    const sec = Math.floor((Date.now() - startTime) / 1000);
+                    addLog('green-logs', `[+${sec}s] ${statusRes.step}`, 'info');
+                    lastStep = statusRes.step;
                 }
-                
+
                 if (statusRes.status === 'completed') {
                     clearInterval(pollInterval);
+                    clearInterval(elapsedTimer);
                     statusBox.classList.remove('running');
                     statusIcon.textContent = '✅';
                     statusText.textContent = '完成';
                     const result = statusRes.result || {};
-                    statusDetail.textContent = `共 ${result.count || 0} 只债券`;
-                    addLog('green-logs', `完成: ${result.count || 0} 只`, 'success');
+                    const totalSec = Math.floor((Date.now() - startTime) / 1000);
+                    statusDetail.textContent = `共 ${result.count || 0} 只债券（用时 ${totalSec}s）`;
+                    addLog('green-logs', `✅ 完成：共 ${result.count || 0} 只债券，总用时 ${totalSec}s`, 'success');
                     loadGreenListDetail();
                     btn.disabled = false;
                 } else if (statusRes.status === 'failed') {
                     clearInterval(pollInterval);
+                    clearInterval(elapsedTimer);
                     statusBox.classList.add('error');
                     statusIcon.textContent = '❌';
                     statusText.textContent = '失败';
                     statusDetail.textContent = statusRes.step || '未知错误';
-                    addLog('green-logs', '失败: ' + (statusRes.step || '未知错误'), 'error');
+                    addLog('green-logs', '❌ 失败: ' + (statusRes.step || '未知错误'), 'error');
                     btn.disabled = false;
                 }
             } catch (e) {
                 clearInterval(pollInterval);
+                clearInterval(elapsedTimer);
                 statusBox.classList.add('error');
                 statusIcon.textContent = '❌';
                 statusText.textContent = '轮询失败';
-                addLog('green-logs', '轮询失败: ' + e.message, 'error');
+                addLog('green-logs', '❌ 轮询失败: ' + e.message, 'error');
                 btn.disabled = false;
             }
-        }, 1000);
+        }, 2000);
         
     } catch (e) {
         statusBox.classList.add('error');
         statusIcon.textContent = '❌';
         statusText.textContent = '请求失败';
-        addLog('green-logs', '请求失败: ' + e.message, 'error');
+        addLog('green-logs', '❌ 请求失败: ' + e.message, 'error');
         btn.disabled = false;
     }
 }

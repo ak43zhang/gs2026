@@ -5247,8 +5247,15 @@
             const drawback = ((state.maxPrice - currentPrice) / state.maxPrice) * 100;
             state.drawback = Math.max(0, drawback);
             
-            // 卖点触发检查（复用配置）
-            const threshold = (_config && _config.sell_drawback_threshold) || 0.4;
+            // 卖点触发检查（从卖点配置读取回撤阈值 anchor_drawback_gt）
+            let threshold = 0.4;
+            try {
+                const cfg = loadSellConfig();
+                const cond = cfg && cfg.conditions && cfg.conditions['anchor_drawback_gt'];
+                if (cond && typeof cond.threshold === 'number') {
+                    threshold = cond.threshold;
+                }
+            } catch (e) { /* 读取失败用默认0.4 */ }
             if (state.drawback >= threshold && !state._triggered) {
                 state._triggered = true;
                 playSellAlert();

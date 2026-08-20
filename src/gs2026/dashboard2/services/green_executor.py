@@ -71,24 +71,24 @@ class GreenBondExecutor(BondListExecutor):
     def _execute_in_background(self, target_date: date, execution_id: str):
         """后台执行绿名单生成"""
         try:
-            # Step 1: 执行 bond_ods.py
-            self._update_status(execution_id, 'running', '执行bond_ods.py', 10)
+            # Step 1: 执行 bond_ods.py（全量构建ODS表，约1-2分钟）
+            self._update_status(execution_id, 'running', '步骤1/3：构建ODS行情表（约1-2分钟）', 10)
             ods_success = self._run_ods_script(target_date)
             
             if not ods_success:
-                self._update_status(execution_id, 'failed', 'bond_ods.py执行失败', 0)
+                self._update_status(execution_id, 'failed', 'bond_ods.py执行失败（详见后端日志）', 0)
                 return
             
-            # Step 2: 执行 runner.py
-            self._update_status(execution_id, 'running', '执行runner.py', 50)
+            # Step 2: 执行 runner.py（生成绿名单各模式，约数十秒）
+            self._update_status(execution_id, 'running', '步骤2/3：运行绿名单模式筛选（约数十秒）', 50)
             runner_success = self._run_runner_script(target_date)
             
             if not runner_success:
-                self._update_status(execution_id, 'failed', 'runner.py执行失败', 0)
+                self._update_status(execution_id, 'failed', 'runner.py执行失败（详见后端日志）', 0)
                 return
             
             # Step 3: 获取结果
-            self._update_status(execution_id, 'running', '获取结果', 90)
+            self._update_status(execution_id, 'running', '步骤3/3：读取结果', 90)
             result = self._load_result(target_date)
             
             self._update_status(execution_id, 'completed', '完成', 100, result)
@@ -98,7 +98,7 @@ class GreenBondExecutor(BondListExecutor):
             self._update_status(execution_id, 'failed', str(e), 0)
     
     def _run_ods_script(self, target_date: date) -> bool:
-        """执行bond_ods.py"""
+        """执行bond_ods.py（全量构建ODS表，通常耗时1-2分钟）"""
         try:
             result = subprocess.run(
                 ['python', '-m', 'gs2026.tools.green_bond.bond_ods', '--mode', 'full'],
@@ -106,21 +106,28 @@ class GreenBondExecutor(BondListExecutor):
                 env={**os.environ, 'TARGET_DATE': target_date.strftime('%Y%m%d')},
                 capture_output=True,
                 text=True,
-                timeout=300
+                timeout=600
             )
             
-            logger.info(f'[绿名单] bond_ods.py 返回: {result.returncode}')
-            if result.stderr:
-                logger.warning(f'[绿名单] bond_ods.py stderr: {result.stderr[:500]}')
+            logger.info(f'[绿名单] bond_ods.py 返回码: {result.returncode}')
+            # 注意：loguru默认输出到stderr，正常日志也会进stderr
+            # 只有returncode!=0才是真正失败，此时才记录stderr为错误
+            if result.returncode != 0:
+                logger.error(f'[绿名单] bond_ods.py 执行失败(returncode={result.returncode}): {result.stderr[-800:] if result.stderr else "无错误输出"}')
+            else:
+                logger.info(f'[绿名单] bond_ods.py 执行成功')
             
             return result.returncode == 0
             
+        except subprocess.TimeoutExpired:
+            logger.error(f'[绿名单] bond_ods.py 执行超时(>600s)')
+            return False
         except Exception as e:
             logger.error(f'[绿名单] bond_ods.py 执行异常: {e}')
             return False
     
     def _run_runner_script(self, target_date: date) -> bool:
-        """执行runner.py"""
+        """执行runner.py（生成绿名单各模式，通常耗时数十秒）"""
         try:
             result = subprocess.run(
                 ['python', '-m', 'gs2026.tools.green_bond.runner', '--mode', 'full'],
@@ -128,15 +135,21 @@ class GreenBondExecutor(BondListExecutor):
                 env={**os.environ, 'TARGET_DATE': target_date.strftime('%Y%m%d')},
                 capture_output=True,
                 text=True,
-                timeout=300
+                timeout=600
             )
             
-            logger.info(f'[绿名单] runner.py 返回: {result.returncode}')
-            if result.stderr:
-                logger.warning(f'[绿名单] runner.py stderr: {result.stderr[:500]}')
+            logger.info(f'[绿名单] runner.py 返回码: {result.returncode}')
+            # 同上：只有returncode!=0才是真正失败
+            if result.returncode != 0:
+                logger.error(f'[绿名单] runner.py 执行失败(returncode={result.returncode}): {result.stderr[-800:] if result.stderr else "无错误输出"}')
+            else:
+                logger.info(f'[绿名单] runner.py 执行成功')
             
             return result.returncode == 0
             
+        except subprocess.TimeoutExpired:
+            logger.error(f'[绿名单] runner.py 执行超时(>600s)')
+            return False
         except Exception as e:
             logger.error(f'[绿名单] runner.py 执行异常: {e}')
             return False
