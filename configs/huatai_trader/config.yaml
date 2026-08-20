@@ -64,8 +64,8 @@ auto_trader:
   # 总开关（【锚定唯一入口】关闭 auto_trader，华泰只保留锚定填单入口）
   enabled: false
 
-  # dry_run: true=模拟不实际下单(先验证链路)，false=实盘。首次务必 true
-  dry_run: true
+  # dry_run: true=模拟不实际下单(先验证链路)，false=实盘
+  dry_run: false
 
   # 工作模式: 'buy_only'=仅买入, 'full'=全自动(买入→止盈止损→卖出)
   mode: full
