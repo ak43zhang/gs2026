@@ -1903,7 +1903,10 @@
                 console.warn('[AllBond] 股票过滤管线异常，展示全量:', e);
             }
             try {
-                filteredBond = runPipeline(BOND_PIPELINE, bondData);
+                // 【修复】全债模式补充大盘条件过滤（tick_diff + 五个JSON指标：大盘加权斜率2m/5m/15m/VWAP/加速度）
+                // 与普通债券上攻排行 rerenderBondRanking 保持一致，此前全债模式遗漏了这一步导致大盘条件过滤失效
+                let afterMarketFilter = filterByMarketConditions(bondData, 'bond');
+                filteredBond = runPipeline(BOND_PIPELINE, afterMarketFilter);
             } catch (e) {
                 console.warn('[AllBond] 债券过滤管线异常，展示全量:', e);
             }
