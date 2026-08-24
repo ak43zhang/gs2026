@@ -1027,20 +1027,24 @@ def _filter_timestamps_by_json_indicators(
     
     valid_timestamps = set(normalized_timestamps)
     
-    # 股票JSON指标过滤
+    # 【修复】大盘JSON指标（斜率/VWAP/加速度）只存在于 monitor_zq_sssj 表的 ext_indicators 字段，
+    #        且大盘指标对全市场同一时刻是唯一值（股票/债券共用同一大盘）。
+    #        apqd 表（monitor_gp_apqd/monitor_zq_apqd）没有 ext_indicators 字段，
+    #        此前查 apqd 会报 Unknown column 并走 except 兜底保留全部时间点，导致过滤完全失效。
+    market_table = f"monitor_zq_sssj_{date}"
+    
+    # 股票JSON指标过滤（大盘指标全市场一致，数据源同样用 zq_sssj）
     if stock_active:
-        stock_table = f"monitor_gp_apqd_{date}"
         stock_valid = _query_and_filter_by_json_indicators(
-            engine, stock_table, normalized_timestamps, stock_config, 'stock'
+            engine, market_table, normalized_timestamps, stock_config, 'stock'
         )
         valid_timestamps &= stock_valid
         logger.info(f"[JSONIndicators] 股票过滤后: {len(stock_valid)}/{len(timestamps)} 时间点满足条件")
     
     # 债券JSON指标过滤
     if bond_active:
-        bond_table = f"monitor_zq_apqd_{date}"
         bond_valid = _query_and_filter_by_json_indicators(
-            engine, bond_table, normalized_timestamps, bond_config, 'bond'
+            engine, market_table, normalized_timestamps, bond_config, 'bond'
         )
         valid_timestamps &= bond_valid
         logger.info(f"[JSONIndicators] 债券过滤后: {len(bond_valid)}/{len(timestamps)} 时间点满足条件")
@@ -1053,7 +1057,11 @@ def _filter_timestamps_by_json_indicators(
 def _query_and_filter_by_json_indicators(
     engine, table_name: str, timestamps: list, config: FilterConfig, asset_type: str
 ) -> set:
-    """查询并过滤时间点（批次处理，每批200个）"""
+    """查询并过滤时间点（批次处理，每批200个）
+    
+    注意：大盘指标（mkt_*）对全市场同一时刻是唯一值，因此每个时刻只需取一行
+    ext_indicators 即可判断。使用 GROUP BY time 取每时刻一行，避免全表扫描。
+    """
     import json
     
     batch_size = 200
@@ -1066,10 +1074,12 @@ def _query_and_filter_by_json_indicators(
         placeholders = ', '.join([f':t{i}' for i in range(len(batch))])
         params = {f't{i}': t for i, t in enumerate(batch)}
         
+        # 大盘指标全市场一致，每个时刻取一行（MIN聚合任取其一）即可
         sql = text(f"""
-            SELECT time, ext_indicators
+            SELECT time, MIN(ext_indicators) AS ext_indicators
             FROM {table_name}
             WHERE time IN ({placeholders})
+            GROUP BY time
         """)
         
         try:
