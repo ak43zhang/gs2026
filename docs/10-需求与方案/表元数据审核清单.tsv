@@ -1,0 +1,137 @@
+table_name	count	representative	annotate	待确认
+a_table_metadata	1	a_table_metadata	表元数据字典（记录各表名及中文用途说明）	
+a_temp	1	a_temp	临时测试表（单字段a，疑似废弃）	废弃?
+aa	1	aa	临时测试表（单字段a，疑似废弃）	废弃?
+accounts	1	accounts	第三方服务账号池（用户名/密码/服务类型/锁定状态/每日限额，用于账号轮换）	
+ai_call_counter	1	ai_call_counter	AI调用次数计数表（按进程名+日期记录当日已调用次数）	
+ai_call_limit	1	ai_call_limit	AI调用次数上限配置表（按进程名配置每日最大调用次数）	
+analysis_area_explode	1	analysis_area_explode	领域分析展开表（新闻按主/子领域拆解，含关键事件、利空利好、综合评分）	
+analysis_area{YYYY}	3	analysis_area2026	领域分析结果表（按年分表，主/子领域的JSON分析数据）	
+analysis_domain_detail{YYYY}	1	analysis_domain_detail_2026	领域分析明细表（按年分表，事件驱动分析：关键事件、评分、受益标的）	
+analysis_global_market	1	analysis_global_market	盘前全球市场AI分析结果表（按日期存储JSON分析）	
+analysis_json_errors	1	analysis_json_errors	AI分析JSON解析错误记录表（模块名、原始JSON、错误信息）	
+analysis_news_detail{YYYY}	1	analysis_news_detail_2026	新闻AI分析明细表（按年分表，含评分、板块概念、龙头股、受益标的）	
+analysis_news{YYYY}	2	analysis_news2026	新闻AI分析结果表（按年分表，表名+JSON值+版本）	
+analysis_notice_detail{YYYY}	1	analysis_notice_detail_2026	公告AI分析明细表（按年分表，含风险等级、核心内容、隔夜评分、开盘预判）	
+analysis_notices{YYYY}	3	analysis_notices2026	公告AI分析结果表（按年分表，表名+JSON值+版本）	
+analysis_ztb_detail{YYYY}	1	analysis_ztb_detail_2026	涨停板AI分析明细表（按年分表，股性、龙虎榜、板块概念消息、涨停时段）	
+analysis_ztb{YYYY}	7	analysis_ztb2026	涨停板AI分析结果表（按年分表，股票简称+时间+JSON分析）	
+auto_trade_hits	1	auto_trade_hits	自动交易命中记录表（债券代码、命中价、方案、手数、止盈止损、成交价）	
+backtest_history	1	backtest_history	回测历史记录表（收益率、信号数、胜率、方案参数、完整回测结果）	
+blue_bond_list	1	blue_bond_list	蓝名单表（竞价选债结果：代码、买入日、模式、选中理由、债/股涨幅与排名）	
+bond_open_prices	1	bond_open_prices	债券开盘价表（交易日、债券代码、开盘价）	
+buy_point_candidates	1	buy_point_candidates	买点候选记录表（股债联动买点：条件命中、5/15/30分钟及收盘结果验证）	
+cache_stock_industry_concept_bond	1	cache_stock_industry_concept_bond	股票-行业-概念-可转债映射缓存表（正股与所属行业/概念/对应债券关联）	
+dashizhi_{YYYYMMDD}	1	dashizhi_20250224	大市值股票风险表（按日分表，代码/简称/风险类型）	
+data2025_jjlb	1	data2025_jjlb	2025解禁列表（股票解禁：代码、解禁日、解禁量、金额、比例）	
+data_agdm	1	data_agdm	A股股票代码基础表（代码、简称、交易所、上市日期）	
+data_bond	1	data_bond	可转债基础信息表（东财：债券/正股代码、转股价、发行规模、上市时间、评级）	
+data_bond_daily	1	data_bond_daily	可转债日线行情表（日期、开高低收、成交量、债券/正股代码）	
+data_bond_daily_ods	1	data_bond_daily_ods	可转债日线ODS表（在日线基础上计算涨停/跌停、各段涨幅、均线等技术指标）	
+data_bond_daily_ods_py	1	data_bond_daily_ods_py	可转债日线ODS影子表（Python版对拍验证用，结构同data_bond_daily_ods）	
+data_bond_qs_jsl	1	data_bond_qs_jsl	可转债强赎数据表（集思录：强赎触发比/价、强赎天计数、强赎条款与状态）	
+data_bond_ths	1	data_bond_ths	可转债基础信息表（同花顺：债券/正股代码、发行量、上市日期、转股价）	
+data_dzgpssgn_ths	1	data_dzgpssgn_ths	同花顺-大盘股所属概念表（股票代码、概念代码、来源、原因）	
+data_east_gnzscfxx	1	data_east_gnzscfxx	东财-概念指数成分信息表（股票代码、简称、指数代码）	
+data_east_gnzsxx	1	data_east_gnzsxx	东财-概念指数信息表（概念代码、指数代码、名称、来源）	
+data_gnzscfxx_ths	1	data_gnzscfxx_ths	同花顺-概念指数成分信息表（股票代码、简称、指数代码）	
+data_gnzsxx_ths	1	data_gnzsxx_ths	同花顺-概念指数信息表（指数代码、名称、概念代码、来源）	
+data_gpsj_day_{YYYYMMDD}	40	data_gpsj_day_20260824	股票日线行情表（按月分表，代码、开高低收、成交量额、涨跌幅、换手率）	
+data_gsdt	1	data_gsdt	公司动态表（代码、简称、事件类型、具体事项、交易日）	
+data_industry_code_component_ths	1	data_industry_code_component_ths	同花顺-行业成分股表（股票代码、简称、行业代码、行业名）	
+data_industry_code_ths	1	data_industry_code_ths	同花顺-行业代码表（行业名称、行业代码）	
+data_industry_ths	1	data_industry_ths	同花顺-行业指数行情表（行业代码、开高低收、成交量额、涨跌幅、名称）	
+data_jyrl	1	data_jyrl	交易日历表（交易日期、交易状态、星期）	
+data_lhb	1	data_lhb	龙虎榜表（交易日、代码、涨跌幅、换手率、买卖净额、上榜原因）	
+data_lhb_history	1	data_lhb_history	龙虎榜营业部历史表（交易日、代码、营业部、买卖额、净额及占比、原因）	
+data_risk_tdx	1	data_risk_tdx	通达信风险标记表（代码、简称、风险分类、原因、交易日）	
+data_rzrq	1	data_rzrq	融资融券余额表（交易日、融资余额、融券余额、融资融券余额及差值）	
+data_ths_dzgpssgn	1	data_ths_dzgpssgn	同花顺-大盘股所属概念表（结构同data_dzgpssgn_ths）	重复?
+data_ths_gnzscfxx	1	data_ths_gnzscfxx	同花顺-概念指数成分信息表（股票代码、简称、指数代码）	重复?
+data_ths_gnzsxx	1	data_ths_gnzsxx	同花顺-概念指数信息表（指数代码、名称、概念代码、来源）	重复?
+data_zjlx	1	data_zjlx	资金流向表（当日）（代码、交易日、主力/大中小单净流入）	
+data_zjlx_history	1	data_zjlx_history	资金流向历史表（代码、交易日、主力/大中小单净流入）	
+data_zscfxx_ths	1	data_zscfxx_ths	同花顺-指数成分信息表（指数代码、股票代码、简称）	
+data_zshq_ths	1	data_zshq_ths	同花顺-指数行情表（指数代码、日期时间、开高低收、成交量额、涨跌幅、类型）	
+data_zsxx_ths	1	data_zsxx_ths	同花顺-指数信息表（指数代码、概念代码、名称、来源）	
+datadic	1	datadic	数据字典表（简写、名称、注释）	
+g8_data	1	g8_data	G8策略数据表（压力支撑、通道位置、T0/T1各段涨幅、涨停标记）	
+g8_data_temp	1	g8_data_temp	G8策略数据临时表（结构类似g8_data，中间计算用）	
+g8_data_ztb3	1	g8_data_ztb3	G8策略涨停板3数据表（含股票简称、多日T0-T2各段涨幅）	
+gbxx	1	gbxx	股本信息表（代码、变更日、总股本、限售股、流通A股、变更原因）	
+green_bond_list	1	green_bond_list	绿名单表（选债结果：代码、买入日、模式）	
+hot_bk20_ths	1	hot_bk20_ths	同花顺热门板块TOP20表（排名、概念代码名、涨跌幅、热度值、标签）	
+hot_stock_east	1	hot_stock_east	东财热门股票表（排名、代码、简称、价格、涨跌幅）	
+hot_stock_ths	1	hot_stock_ths	同花顺热门股票表（排名、代码、简称、涨跌幅、热度值、概念标签）	
+jhsaggg{YYYY}	22	jhsaggg2026	交易所公告表（按年分表，代码、公告标题类型日期、原文、AI分析、抓取状态）	
+kb_entry	1	kb_entry	知识库条目表（标题、内容、标签、软删除标记）	
+lost_risk	1	lost_risk	丢失风险记录表（交易日历、风险）	待确认
+market_open_prices	1	market_open_prices	每日股票开盘价表（交易日、股票代码、开盘价）	
+metadata_risk_level	1	metadata_risk_level	风险等级元数据表（风险类型、等级）	
+metadata_risk_words_level	1	metadata_risk_words_level	风险关键词等级元数据表（风险词、等级）	
+model_connect_draw_back	1	model_connect_draw_back	连板回撤模型表（股票多日T0-T9涨停/成交涨停/各段涨幅特征）	
+monitor_combine_{YYYYMMDD}	31	monitor_combine_20260825	盘中股票综合打分表（按日分表，30秒涨幅、动量、成交额、综合评分及排名）	
+monitor_gp_apqd_{YYYYMMDD}	32	monitor_gp_apqd_20260825	盘中股票涨跌平强度表（按日分表，涨跌平家数比、tick差、强度评分、大盘信号）	
+monitor_gp_sssj_{YYYYMMDD}	19	monitor_gp_sssj_20260825	盘中股票实时数据表（按日分表，价格涨幅、竞价、涨停、主力净额、累计主力净额）	
+monitor_gp_top30_{YYYYMMDD}	32	monitor_gp_top30_20260825	盘中股票上攻TOP30表（按日分表，30秒涨幅动量成交额及各项排名评分）	
+monitor_hy_sssj_{YYYYMMDD}	32	monitor_hy_sssj_20260825	盘中行业实时数据表（按日分表，板块涨跌幅、成交量额、净流入、领涨股）	
+monitor_hy_top30_{YYYYMMDD}	40	monitor_hy_top30_20260825	盘中行业上攻TOP30表（按日分表，行业攻击家数、行业累计主力净额、评分排名）	
+monitor_zq_apqd_{YYYYMMDD}	40	monitor_zq_apqd_20260825	盘中债券涨跌平强度表（按日分表，涨跌平家数比、tick差、强度评分、大盘信号）	
+monitor_zq_sssj_{YYYYMMDD}	44	monitor_zq_sssj_20260825	盘中债券实时数据表（按日分表，价格涨幅、分时斜率、峰量偏离、大盘斜率指标）	
+monitor_zq_top30_{YYYYMMDD}	40	monitor_zq_top30_20260825	盘中债券上攻TOP30表（按日分表，30秒涨幅动量成交额及各项排名评分）	
+news_area	1	news_area	新闻领域配置表（主领域、子领域、是否启用）	
+news_cls{YYYY}	2	news_cls2026	财联社新闻表（按年分表，内容、发布时间、标题、出处、AI分析）	
+news_combine{YYYY}	2	news_combine2026	综合新闻表（按年分表，多源新闻汇总：标题、时间、内容、出处、AI分析）	
+news_financial	1	news_financial	财经新闻表（标题、时间、内容、出处、AI分析）	
+notice_type	1	notice_type	公告类型配置表（类型、标记）	
+ods_yyplsj_east	1	ods_yyplsj_east	东财业绩预约披露时间表（代码、简称、首次预约及多次变更、实际披露时间）	
+popularity_day	1	popularity_day	个股每日热度排名表（代码、热度排名、交易日）	
+pressure_support_calculatorfor120{YYYY}	4	pressure_support_calculatorfor120_2026	压力支撑计算表120窗口（按年分表，MA/BOLL/枢轴/高低点压力支撑）	
+pressure_support_calculatorfor40{YYYY}	12	pressure_support_calculatorfor40_2026	压力支撑计算表40窗口（按年分表，MA/BOLL/枢轴/高低点压力支撑）	
+pressure_support_calculator{YYYY}	12	pressure_support_calculator2026	压力支撑计算表（按年分表，MA/BOLL/枢轴/高低点压力支撑）	
+proxy_usage_log	1	proxy_usage_log	代理IP与账号使用记录表（服务类型、代理地址、账号、结果、耗时）	
+quant_screen_hits	1	quant_screen_hits	量化选债实时信号命中记录表（入场时间价格、止盈止损、收益率、信号状态）	
+quant_screen_schemes	1	quant_screen_schemes	量化选债方案表（筛选条件JSON、止盈止损、持仓时间、使用场景）	
+rank_bond	1	rank_bond	债券上榜次数排行表（代码、名称、次数、日期）	
+rank_industry	1	rank_industry	行业上榜次数排行表（代码、名称、次数、日期）	
+rank_stock	1	rank_stock	股票上榜次数排行表（代码、名称、次数、日期）	
+reading_progress	1	reading_progress	文档阅读进度表（用户、文档、位置、进度百分比、阅读时长、多端同步）	
+red_list	1	red_list	红名单表（选股/选债结果：代码、买入日、模式）	
+result_expect_normal	1	result_expect_normal	预期正常结果表（代码、交易日）	待确认
+result_expect_risk1	1	result_expect_risk1	预期风险结果表1（代码、简称、风险类型、交易日、前一日）	待确认
+result_expect_risk2	1	result_expect_risk2	预期风险结果表2（代码、交易日、风险类型）	待确认
+scheduler_execution_log	1	scheduler_execution_log	调度器执行日志表（任务ID、执行ID、触发类型、起止时间、状态、输出日志）	
+scheduler_jobs	1	scheduler_jobs	调度器任务表（任务ID、类型、配置、触发条件、任务链、运行统计）	
+sendemails_news	1	sendemails_news	邮件推送新闻记录表（内容、时间、出处、内容hash）	
+slow_frontend_resources	1	slow_frontend_resources	前端慢资源加载记录表（资源类型、URL、耗时、传输大小、所在页面）	
+slow_queries	1	slow_queries	慢查询记录表（SQL语句、类型、耗时、主表名、参数）	
+slow_requests	1	slow_requests	慢请求记录表（HTTP方法路径、耗时、状态码、DB/Redis查询次数与耗时）	
+snapshot_backup	1	snapshot_backup	快照备份表（快照类型、交易日、快照时间、快照JSON）	
+stock_anomaly	1	stock_anomaly	盘中股票异动表（异动类型时间、涨幅、连板、AI分析、关联主线/行业/概念）	
+stock_anomaly_mainline	1	stock_anomaly_mainline	盘中异动市场主线表（主线名称、驱动逻辑、催化事件、关联股票、置信度）	
+stock_anomaly_mainline_rel	1	stock_anomaly_mainline_rel	股票-主线多对多关系表（异动ID、主线ID、角色龙头/跟风/补涨、归属证据）	
+stock_anomaly_potential	1	stock_anomaly_potential	潜在异动股表（触发时间类型、排名、主线数、评分、建议入场、风险等级、逻辑）	
+stock_realtime_snapshots_{YYYYMMDD}	1	stock_realtime_snapshots_20260228	股票实时快照表（按日分表，代码、快照时间、价格、成交量、明细JSON）	疑似废弃
+temp_bt_2d30a5d0	1	temp_bt_2d30a5d0	回测临时表（买点候选临时数据，回测中间产物）	临时
+temp_bt_9f67753b	1	temp_bt_9f67753b	回测临时表（买点候选临时数据，回测中间产物）	临时
+temp_bt_db2256d6	1	temp_bt_db2256d6	回测临时表（买点候选临时数据，回测中间产物）	临时
+test_50ticks_temp	1	test_50ticks_temp	50tick测试临时表（债券代码、时间、大盘指标）	测试
+test_table_{YYYYMM}	1	test_table_142052	测试表（代码、名称、价格）	测试
+ths_gn_bk	1	ths_gn_bk	同花顺概念板块日线表（日期、开高低收、成交量额、板块名与代码）	
+ths_gn_bk_ods	1	ths_gn_bk_ods	同花顺概念板块日线ODS表（在日线基础上计算各段涨幅）	
+ths_gn_names	1	ths_gn_names	同花顺概念名称表（概念名称、代码）	
+ths_gn_names_dates	1	ths_gn_names_dates	同花顺概念日期表（日期、概念名称、驱动事件、龙头股、成分股数量）	
+ths_gn_names_rq	1	ths_gn_names_rq	同花顺概念日期标记表（名称、代码、日期、标记）	
+user_challenge_logs	1	user_challenge_logs	用户挑战打卡记录表（用户名、挑战ID、打卡日期、备注）	
+user_challenges	1	user_challenges	用户挑战主表（挑战名称、目标天数、主题色、图标、状态）	
+user_journals	1	user_journals	用户工作日志表（日志日期、内容心得、待办事项、标签、心情）	
+user_rule_violations	1	user_rule_violations	用户交易规则违规记录表（用户名、规则ID、交易日、惩罚状态）	
+user_trading_rules	1	user_trading_rules	用户交易规则表（用户名、分类、等级、内容、是否启用）	
+wencaiquery_basequery{YYYY}	12	wencaiquery_basequery_2026	问财基础查询结果表（按年分表，代码、简称、风险类型、交易日）	
+wencaiquery_unban	1	wencaiquery_unban	问财解禁查询表（代码、简称、风险类型、交易日）	
+wencaiquery_venture_year	1	wencaiquery_venture_year	问财风险股年度查询表（代码、简称、风险类型、年份）	
+wencaiquery_venture{YYYY}	22	wencaiquery_venture_2026	问财风险股查询表（按年分表，代码、简称、风险类型、交易日）	
+wencaiquery_zt_zb	1	wencaiquery_zt_zb	问财涨停/涨停板查询表（代码、涨跌幅、连板数、涨停原因、封成比封流比、涨停明细）	
+zdy_gn_dm	1	zdy_gn_dm	自定义概念代码表（概念、股票代码）	
+ztb_day	1	ztb_day	每日涨停板表（代码、简称、涨停时间、连板数、涨停原因、封单量额、AI分析）	
+ztb_risk_filter	1	ztb_risk_filter	涨停板风险过滤表（交易日、代码、简称、风险类型、命中词）	

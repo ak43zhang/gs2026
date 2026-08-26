@@ -4241,6 +4241,10 @@
                         stockFilters[fieldName + '_min'] = getFloatOrNull(state[config.minId]);
                         stockFilters[fieldName + '_max'] = getFloatOrNull(state[config.maxId]);
                         stockFilters[fieldName + '_mode'] = kind;
+                    } else if (config.inputId) {
+                        // number 输入框类型（如停攻时长小于），此前遗漏导致值未保存、同步不过来
+                        stockFilters[fieldName] = getFloatOrNull(state[config.inputId]) || 0;
+                        stockFilters[fieldName + '_mode'] = kind;
                     } else {
                         // 其他类型，保存条件类型
                         stockFilters[fieldName + '_mode'] = kind;
@@ -4277,6 +4281,10 @@
                         // 区间类型
                         bondFilters[fieldName + '_min'] = getFloatOrNull(state[config.minId]);
                         bondFilters[fieldName + '_max'] = getFloatOrNull(state[config.maxId]);
+                        bondFilters[fieldName + '_mode'] = kind;
+                    } else if (config.inputId) {
+                        // number 输入框类型（如停攻时长小于），此前遗漏导致值未保存、同步不过来
+                        bondFilters[fieldName] = getFloatOrNull(state[config.inputId]) || 0;
                         bondFilters[fieldName + '_mode'] = kind;
                     } else {
                         // 其他类型，保存条件类型
