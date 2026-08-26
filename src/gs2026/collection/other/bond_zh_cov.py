@@ -2,6 +2,7 @@
 可转债数据获取
 """
 import time
+import socket
 import warnings
 from pathlib import Path
 
@@ -17,6 +18,12 @@ warnings.filterwarnings("ignore", category=SAWarning)
 
 logger = log_util.setup_logger(str(Path(__file__).absolute()))
 set_pandas_display_options()
+
+# 网络请求全局超时（秒）：防止 akshare 底层 requests 无响应导致进程永久卡死
+# akshare 底层使用 requests，但部分接口未显式设置 timeout，
+# 这里用 socket 默认超时兜底，确保任何网络请求最长等待 BOND_HTTP_TIMEOUT 秒
+BOND_HTTP_TIMEOUT = 30
+socket.setdefaulttimeout(BOND_HTTP_TIMEOUT)
 
 url = config_util.get_config("common.url")
 
@@ -110,24 +117,60 @@ def get_bond_daily():
         dm_df = pd.read_sql(text(sql), con=conn)
     
     datas = dm_df.values.tolist()
-    for data in datas:
+    total = len(datas)
+    success_cnt = 0
+    fail_list = []
+    for idx, data in enumerate(datas, 1):
         bond_code = data[0]
         stock_code = data[1]
         bond_code_2 = data[2]
-        print(bond_code, stock_code, bond_code_2)
+
+        # 单个债券日线采集：带重试 + 超时保护，任何异常都不中断整体流程
+        bond_df = None
+        last_err = None
+        for attempt in range(1, 4):  # 最多重试3次
+            try:
+                bond_df = ak.bond_zh_hs_cov_daily(bond_code_2)
+                break
+            except Exception as e:
+                last_err = e
+                # 网络超时/连接错误/接口异常等，短暂等待后重试
+                if attempt < 3:
+                    time.sleep(1.5 * attempt)
+                else:
+                    logger.warning(
+                        f"data_bond_daily>>>>>>{bond_code}({bond_code_2})>>>>>>"
+                        f"采集失败(重试{attempt}次): {type(e).__name__}: {e}"
+                    )
+
+        if bond_df is None:
+            # 三次重试仍失败，记录并跳过该债券，继续下一个
+            fail_list.append(bond_code)
+            continue
+
         try:
-            bond_df = ak.bond_zh_hs_cov_daily(bond_code_2)
+            if bond_df.empty:
+                logger.error(f"data_bond_daily>>>>>>{bond_code}>>>>>>未获取值")
+                fail_list.append(bond_code)
+                continue
             bond_df['stock_code'] = stock_code
             bond_df['bond_code'] = bond_code
             bond_df['bond_code_2'] = bond_code_2
-            if bond_df.empty:
-                logger.error("data_bond_daily>>>>>>" + bond_code + ">>>>>>未获取值")
-            else:
-                with engine.begin() as conn:
-                    bond_df.to_sql(name=table_name, con=conn, if_exists='append')
-                    print("表名：" + table_name + "、数量：" + str(bond_df.shape[0]))
-        except KeyError:
-            logger.error("data_bond_daily>>>>>>" + bond_code + ">>>>>>未获取值")
+            with engine.begin() as conn:
+                bond_df.to_sql(name=table_name, con=conn, if_exists='append')
+            success_cnt += 1
+            print(f"[{idx}/{total}] 表名：{table_name}、代码：{bond_code}、数量：{bond_df.shape[0]}")
+        except Exception as e:
+            # 写库或数据处理异常，记录后继续，不中断
+            logger.error(
+                f"data_bond_daily>>>>>>{bond_code}>>>>>>写入失败: {type(e).__name__}: {e}"
+            )
+            fail_list.append(bond_code)
+
+    logger.info(
+        f"可转债日线采集完成：成功 {success_cnt}/{total}，失败 {len(fail_list)}"
+        + (f"，失败代码: {fail_list[:20]}" if fail_list else "")
+    )
 
 
 if __name__ == "__main__":
