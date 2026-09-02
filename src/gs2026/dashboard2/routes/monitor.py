@@ -910,6 +910,11 @@ def _get_bond_change_pct_batch(date: str, time_str: str, bond_codes: list) -> di
 
                     amount_map = df.set_index(code_col)['amount'].to_dict()
 
+                # 【新增】提取成交量
+                volume_map = {}
+                if 'volume' in df.columns:
+                    volume_map = df.set_index(code_col)['volume'].to_dict()
+
                 # 【新增】提取1分钟字段
                 min1_pct_map = {}
                 min1_amt_map = {}
@@ -929,6 +934,7 @@ def _get_bond_change_pct_batch(date: str, time_str: str, bond_codes: list) -> di
                         'change_pct': result[code],
                         'price': price_map.get(code, '-'),
                         'amount': amount_map.get(code, 0),
+                        'volume': volume_map.get(code, 0),
                         'min1_change_pct': min1_pct_map.get(code),
                         'min1_amount': min1_amt_map.get(code),
                         'ext_indicators': ext_indicators_map.get(code),
@@ -1238,6 +1244,8 @@ def _enrich_bond_data(bonds: list, date: str, time_str: str = None) -> list:
 
                 bond['amount'] = float(val.get('amount', 0) or 0)
 
+                bond['volume'] = float(val.get('volume', 0) or 0)
+
                 bond['min1_change_pct'] = val.get('min1_change_pct')
 
                 bond['min1_amount'] = val.get('min1_amount')
@@ -1252,6 +1260,8 @@ def _enrich_bond_data(bonds: list, date: str, time_str: str = None) -> list:
                 bond['price'] = '-'
 
                 bond['amount'] = 0
+
+                bond['volume'] = 0
 
             bond['industry_name'] = industry_map.get(code, '-')
 
@@ -1528,7 +1538,7 @@ def _get_change_pct_and_main_net_batch(date: str, time_str: str, stock_codes: li
 
     # 派生字段列表（与 monitor_derived_fields.py 同步）
 
-    DERIVED_DISPLAY_FIELDS = ['consecutive_attacks', 'main_net_count', 'max_cumulative_main_net', 'min1_change_pct', 'min1_amount']
+    DERIVED_DISPLAY_FIELDS = ['consecutive_attacks', 'main_net_count', 'max_cumulative_main_net', 'min1_change_pct', 'min1_amount', 'amount', 'volume']
 
 
 
@@ -2183,8 +2193,8 @@ def get_industry_ranking():
 
     try:
         date = request.args.get('date')
-        limit = int(request.args.get('limit', 30))
-        sort_by = request.args.get('sort_by', 'count')  # count | avg_change_pct
+        limit = int(request.args.get('limit', 0))  # 【改】0=全部行业（原30）；显式传limit的"仅前N行业"筛选不受影响
+        sort_by = request.args.get('sort_by', 'avg_change_pct')  # 【改】默认按平均涨幅降序（原count）；count | avg_change_pct
         time_str = request.args.get('time')  # 【新增】支持时间轴
         use_mysql = True  # Redis优先，无数据自动回退MySQL（收盘后Redis过期场景）
         data = data_service.get_industry_ranking(limit=limit, date=date, use_mysql=use_mysql, sort_by=sort_by, time_str=time_str)
@@ -3084,7 +3094,7 @@ def _get_bond_change_pct_from_mysql(date: str, time_str: str, bond_codes: list) 
 
         existing_cols = _get_table_columns(table_name)
 
-        want_cols = ['bond_code', 'change_pct', 'price', 'amount', 'min1_change_pct', 'min1_amount', 'ext_indicators']
+        want_cols = ['bond_code', 'change_pct', 'price', 'amount', 'volume', 'min1_change_pct', 'min1_amount', 'ext_indicators']
 
         safe_cols = [c for c in want_cols if not existing_cols or c in existing_cols]
 
@@ -3129,6 +3139,8 @@ def _get_bond_change_pct_from_mysql(date: str, time_str: str, bond_codes: list) 
                     if 'amount' in df.columns:
 
                         amount_map = df.set_index('bond_code')['amount'].to_dict()
+                    # 【新增】提取成交量
+                    volume_map = df.set_index('bond_code')['volume'].to_dict() if 'volume' in df.columns else {}
                     min1_pct_map = df.set_index('bond_code')['min1_change_pct'].to_dict() if 'min1_change_pct' in df.columns else {}
                     min1_amt_map = df.set_index('bond_code')['min1_amount'].to_dict() if 'min1_amount' in df.columns else {}
 
@@ -3137,7 +3149,7 @@ def _get_bond_change_pct_from_mysql(date: str, time_str: str, bond_codes: list) 
 
                     for code in result:
 
-                        result[code] = {'change_pct': result[code], 'price': price_map.get(code, '-'), 'amount': amount_map.get(code, 0), 'min1_change_pct': min1_pct_map.get(code), 'min1_amount': min1_amt_map.get(code), 'ext_indicators': ext_indicators_map.get(code)}
+                        result[code] = {'change_pct': result[code], 'price': price_map.get(code, '-'), 'amount': amount_map.get(code, 0), 'volume': volume_map.get(code, 0), 'min1_change_pct': min1_pct_map.get(code), 'min1_amount': min1_amt_map.get(code), 'ext_indicators': ext_indicators_map.get(code)}
 
                 return result
 
@@ -4999,6 +5011,7 @@ def get_current_filters():
             'topn_industry_pct': int(request.args.get('stock_topn_industry_pct', 0) or 0),
             'topn_window': int(request.args.get('stock_topn_window', 0) or 0),
             'topn_count': int(request.args.get('stock_topn_count', 0) or 0),
+            'topn_change_pct': int(request.args.get('stock_topn_change_pct', 0) or 0),
             'min1_amount_topn': int(request.args.get('stock_min1_amount_topn', 0) or 0),
         }
         
@@ -5028,6 +5041,7 @@ def get_current_filters():
             'topn_amount': int(request.args.get('bond_topn_amount', 0) or 0),
             'topn_window': int(request.args.get('bond_topn_window', 0) or 0),
             'topn_count': int(request.args.get('bond_topn_count', 0) or 0),
+            'topn_change_pct': int(request.args.get('bond_topn_change_pct', 0) or 0),
             'min1_amount_topn': int(request.args.get('bond_min1_amount_topn', 0) or 0),
         }
         
@@ -5285,9 +5299,9 @@ def _get_all_bonds_from_sssj(date, time_str, limit=500):
     if bond_df is None or bond_df.empty:
         engine = _get_shared_engine()
         # 债券sssj表实际字段：无 main_net_amount（主力净额对债券不适用，前端默认隐藏）
-        # 查询表中实际存在的字段：amount(成交额)、min1_*、ext_indicators(JSON派生指标)
+        # 查询表中实际存在的字段：amount(成交额)、volume(成交量)、min1_*、ext_indicators(JSON派生指标)
         sql = text(f"""
-            SELECT bond_code, bond_name, price, change_pct, amount,
+            SELECT bond_code, bond_name, price, change_pct, amount, volume,
                    min1_change_pct, min1_amount, ext_indicators
             FROM {bond_sssj_table}
             WHERE time = :time_str
@@ -5307,6 +5321,7 @@ def _get_all_bonds_from_sssj(date, time_str, limit=500):
                 'price': float(row['price']) if pd.notna(row.get('price')) else None,
                 'change_pct': float(row['change_pct']) if pd.notna(row.get('change_pct')) else None,
                 'amount': float(row['amount']) if pd.notna(row.get('amount')) else 0,
+                'volume': float(row['volume']) if pd.notna(row.get('volume')) else 0,
                 'min1_change_pct': float(row['min1_change_pct']) if pd.notna(row.get('min1_change_pct')) else None,
                 'min1_amount': float(row['min1_amount']) if pd.notna(row.get('min1_amount')) else None,
                 'ext_indicators': row['ext_indicators'] if pd.notna(row.get('ext_indicators')) else None,

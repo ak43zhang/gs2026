@@ -252,6 +252,17 @@ class TopNCountFilter(RankingFilter):
         super().__init__(n, 'count', mode)
 
 
+class TopNChangePctFilter(RankingFilter):
+    """仅前N涨跌幅过滤器（按 change_pct 降序取前N）
+
+    与 TopNCountFilter 结构一致，仅排序字段换为 change_pct（涨跌幅）。
+    支持 ranking（基于候选池S）/ predicate（基于全部原始数据）双模式。
+    """
+
+    def __init__(self, n: int, mode: str = 'ranking'):
+        super().__init__(n, 'change_pct', mode)
+
+
 class TopNAmountFilter(RankingFilter):
     """仅前N金额过滤器（债券用）"""
     

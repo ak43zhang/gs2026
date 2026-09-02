@@ -149,6 +149,21 @@
                             </div>
                         </div>
                         <div class="filter-group">
+                            <label class="filter-label">仅前N涨跌幅</label>
+                            <div style="display:flex;gap:6px;">
+                                <select id="stockTopNChangePct" class="form-select">
+                                    <option value="0">全部</option>
+                                    <option value="5">前5</option>
+                                    <option value="10">前10</option>
+                                    <option value="20">前20</option>
+                                </select>
+                                <select id="stockTopNChangePctMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                                    <option value="ranking">排行</option>
+                                    <option value="predicate">谓词</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="filter-group">
                             <label class="filter-label">仅前N金额</label>
                             <div style="display:flex;gap:6px;">
                                 <select id="stockTopNAmount" class="form-select">
@@ -368,6 +383,21 @@
                                     <option value="20">前20</option>
                                 </select>
                                 <select id="bondTopNCountMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
+                                    <option value="ranking">排行</option>
+                                    <option value="predicate">谓词</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">仅前N涨跌幅</label>
+                            <div style="display:flex;gap:6px;">
+                                <select id="bondTopNChangePct" class="form-select">
+                                    <option value="0">全部</option>
+                                    <option value="5">前5</option>
+                                    <option value="10">前10</option>
+                                    <option value="20">前20</option>
+                                </select>
+                                <select id="bondTopNChangePctMode" class="form-select" title="排行=基于候选池取前N；谓词=从全部数据取前N">
                                     <option value="ranking">排行</option>
                                     <option value="predicate">谓词</option>
                                 </select>

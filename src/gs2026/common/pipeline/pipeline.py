@@ -15,6 +15,7 @@ from .filters import (
     TopNSectorsPctFilter,
     TopNWindowFilter,
     TopNCountFilter,
+    TopNChangePctFilter,
     TopNAmountFilter,
     TopNMin1AmountFilter,
     Min1ChangeGtFilter,
@@ -132,6 +133,12 @@ class UnifiedPipeline:
                 self.config.stock_topn_count,
                 self.config.stock_topn_count_mode))
         
+        # 【新增】仅前N涨跌幅（排名型，按 change_pct 降序取前N，支持 ranking/predicate 双模式）
+        if self.config.stock_topn_change_pct > 0:
+            filters.append(TopNChangePctFilter(
+                self.config.stock_topn_change_pct,
+                self.config.stock_topn_change_pct_mode))
+        
         # 【新增】仅前N金额（排名型，支持 ranking/predicate 双模式）
         if self.config.stock_topn_amount > 0:
             filters.append(TopNAmountFilter(
@@ -247,6 +254,12 @@ class UnifiedPipeline:
             filters.append(TopNCountFilter(
                 self.config.bond_topn_count,
                 self.config.bond_topn_count_mode))
+        
+        # 【新增】仅前N涨跌幅（排名型，按 change_pct 降序取前N，支持 ranking/predicate 双模式）
+        if self.config.bond_topn_change_pct > 0:
+            filters.append(TopNChangePctFilter(
+                self.config.bond_topn_change_pct,
+                self.config.bond_topn_change_pct_mode))
         
         # 【新增】停攻时长小于N秒
         if self.config.bond_stop_duration_lt > 0:

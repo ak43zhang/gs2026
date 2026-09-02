@@ -38,7 +38,7 @@ class BlueBondExecutor(BondListExecutor):
         'auction2': {
             'name': '股债双强',
             'desc': '股票涨幅前N且债券涨幅前N',
-            'params': {'top_n': 10}
+            'params': {'top_n': 5}
         },
         'auction3': {
             'name': '新债次日',
@@ -287,7 +287,7 @@ class BlueBondExecutor(BondListExecutor):
             return df[df['stock_change'] > threshold].copy()
         
         elif model_id == 'auction2':
-            top_n = params.get('top_n', 10)
+            top_n = params.get('top_n', 5)
             return df[
                 (df['stock_rank'] <= top_n) & 
                 (df['bond_rank'] <= top_n)

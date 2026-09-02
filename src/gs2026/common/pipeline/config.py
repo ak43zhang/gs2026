@@ -22,6 +22,7 @@ class FilterConfig:
     stock_topn_sectors_pct: int = 0            # 仅行业涨幅前N
     stock_topn_window: int = 0                 # 仅前N区间次数
     stock_topn_count: int = 0                  # 仅前N次数
+    stock_topn_change_pct: int = 0             # 仅前N涨跌幅
     stock_topn_amount: int = 0                 # 仅前N金额
     stock_min1_amount_topn: int = 0            # 仅1分钟金额前N
     stock_min1_change_min: float = 0.0         # 1分钟涨幅 > N（%）【兼容旧版】
@@ -33,6 +34,7 @@ class FilterConfig:
     stock_topn_sectors_pct_mode: str = 'ranking'
     stock_topn_window_mode: str = 'ranking'
     stock_topn_count_mode: str = 'ranking'
+    stock_topn_change_pct_mode: str = 'ranking'
     stock_topn_amount_mode: str = 'ranking'
     stock_change_min_mode: str = 'ranking'
     stock_change_range_mode: str = 'ranking'     # 【新增】涨跌幅区间模式
@@ -71,6 +73,7 @@ class FilterConfig:
     bond_topn_amount: int = 0                  # 仅前N金额
     bond_topn_window: int = 0                  # 仅前N区间次数
     bond_topn_count: int = 0                   # 仅前N次数
+    bond_topn_change_pct: int = 0              # 仅前N涨跌幅
     bond_min1_amount_topn: int = 0             # 仅1分钟金额前N
     bond_min1_change_min: float = 0.0          # 1分钟涨幅 > N（%）
     bond_min1_change_max: Optional[float] = None   # 【新增】1分钟涨幅区间最大值
@@ -87,6 +90,7 @@ class FilterConfig:
     bond_topn_amount_mode: str = 'ranking'
     bond_topn_window_mode: str = 'ranking'
     bond_topn_count_mode: str = 'ranking'
+    bond_topn_change_pct_mode: str = 'ranking'
 
     # 【新增】债券大盘条件
     bond_market_tick_diff_filter: bool = False   # 启用债券大盘Tick差过滤
@@ -159,6 +163,7 @@ class FilterConfig:
             stock_topn_sectors_pct=_int('stock_topn_sectors_pct', 'topn_industry_pct', 'topn_sectors_pct'),
             stock_topn_window=_int('stock_topn_window', 'topn_window'),
             stock_topn_count=_int('stock_topn_count', 'topn_count'),
+            stock_topn_change_pct=_int('stock_topn_change_pct', 'topn_change_pct'),
             stock_topn_amount=_int('stock_topn_amount', 'topn_amount'),
             stock_min1_amount_topn=_int('stock_min1_amount_topn'),
             # 【修改】区间字段使用 default=None，空值不触发过滤
@@ -170,6 +175,7 @@ class FilterConfig:
             stock_topn_sectors_pct_mode=_mode('stock_topn_sectors_pct_mode', 'topn_sectors_pct_mode', 'topn_industry_pct_mode'),
             stock_topn_window_mode=_mode('stock_topn_window_mode', 'topn_window_mode'),
             stock_topn_count_mode=_mode('stock_topn_count_mode', 'topn_count_mode'),
+            stock_topn_change_pct_mode=_mode('stock_topn_change_pct_mode', 'topn_change_pct_mode'),
             stock_topn_amount_mode=_mode('stock_topn_amount_mode', 'topn_amount_mode'),
             stock_min1_amount_topn_mode=_mode('stock_min1_amount_topn_mode', 'min1_amount_topn_mode'),
             stock_min1_change_min_mode=_mode('stock_min1_change_min_mode'),
@@ -204,6 +210,7 @@ class FilterConfig:
             bond_topn_amount=_int('bond_topn_amount', 'topn_amount'),
             bond_topn_window=_int('bond_topn_window'),
             bond_topn_count=_int('bond_topn_count'),
+            bond_topn_change_pct=_int('bond_topn_change_pct'),
             bond_min1_amount_topn=_int('bond_min1_amount_topn', 'min1_amount_topn'),
             # 【修改】区间字段使用 default=None，空值不触发过滤
             bond_min1_change_min=_float('bond_min1_change_min', 'min1_change_min', default=None),
@@ -218,6 +225,7 @@ class FilterConfig:
             bond_topn_amount_mode=_mode('bond_topn_amount_mode', 'bond_topn_amount_mode', 'topn_amount_mode'),
             bond_topn_window_mode=_mode('bond_topn_window_mode', 'bond_topn_window_mode'),
             bond_topn_count_mode=_mode('bond_topn_count_mode', 'bond_topn_count_mode'),
+            bond_topn_change_pct_mode=_mode('bond_topn_change_pct_mode', 'bond_topn_change_pct_mode'),
             # 【新增】区间模式（支持新旧字段名）
             bond_min1_change_range_mode=_mode('bond_min1_change_range_mode', 'min1_change_range_mode', 'bond_min1_change_range_mode'),
             bond_change_range_mode=_mode('bond_change_range_mode', 'change_range_mode', 'bond_change_range_mode'),
@@ -250,6 +258,7 @@ class FilterConfig:
             'stock_topn_sectors_pct': self.stock_topn_sectors_pct,
             'stock_topn_window': self.stock_topn_window,
             'stock_topn_count': self.stock_topn_count,
+            'stock_topn_change_pct': self.stock_topn_change_pct,
             'stock_min1_amount_topn': self.stock_min1_amount_topn,
             'stock_min1_change_min': self.stock_min1_change_min,
             'stock_min1_change_max': self.stock_min1_change_max,  # 【新增】
@@ -259,6 +268,7 @@ class FilterConfig:
             'stock_topn_sectors_pct_mode': self.stock_topn_sectors_pct_mode,
             'stock_topn_window_mode': self.stock_topn_window_mode,
             'stock_topn_count_mode': self.stock_topn_count_mode,
+            'stock_topn_change_pct_mode': self.stock_topn_change_pct_mode,
             'stock_change_min_mode': self.stock_change_min_mode,
             'stock_change_range_mode': self.stock_change_range_mode,  # 【新增】
             'stock_min1_amount_topn_mode': self.stock_min1_amount_topn_mode,
@@ -290,6 +300,7 @@ class FilterConfig:
             'bond_topn_amount': self.bond_topn_amount,
             'bond_topn_window': self.bond_topn_window,
             'bond_topn_count': self.bond_topn_count,
+            'bond_topn_change_pct': self.bond_topn_change_pct,
             'bond_min1_amount_topn': self.bond_min1_amount_topn,
             'bond_min1_change_min': self.bond_min1_change_min,
             'bond_min1_change_max': self.bond_min1_change_max,  # 【新增】
@@ -305,6 +316,7 @@ class FilterConfig:
             'bond_topn_amount_mode': self.bond_topn_amount_mode,
             'bond_topn_window_mode': self.bond_topn_window_mode,
             'bond_topn_count_mode': self.bond_topn_count_mode,
+            'bond_topn_change_pct_mode': self.bond_topn_change_pct_mode,
             # 【新增】债券大盘条件
             'bond_market_tick_diff_filter': self.bond_market_tick_diff_filter,
             'bond_market_tick_diff_threshold': self.bond_market_tick_diff_threshold,
@@ -334,6 +346,7 @@ class FilterConfig:
             self.stock_topn_sectors_pct > 0,
             self.stock_topn_window > 0,
             self.stock_topn_count > 0,
+            self.stock_topn_change_pct > 0,
             # 【修改】涨跌幅区间：min 或 max 任一不为 None 即激活
             self.stock_change_min is not None,
             self.stock_change_max is not None,
@@ -368,6 +381,7 @@ class FilterConfig:
             self.bond_topn_amount > 0,
             self.bond_topn_window > 0,
             self.bond_topn_count > 0,
+            self.bond_topn_change_pct > 0,
             self.bond_min1_amount_topn > 0,
             # 【修改】1分钟涨幅区间：min 或 max 任一不为 None 即激活
             self.bond_min1_change_min is not None,

@@ -83,6 +83,9 @@ function getStockConfig() {
         stock_topn_window_mode: (document.getElementById('stockTopNWindowMode') || {}).value || 'ranking',
         stock_topn_count: parseInt(document.getElementById('stockTopNCount').value) || 0,
         stock_topn_count_mode: (document.getElementById('stockTopNCountMode') || {}).value || 'ranking',
+        // 【新增】仅前N涨跌幅
+        stock_topn_change_pct: parseInt((document.getElementById('stockTopNChangePct') || {}).value) || 0,
+        stock_topn_change_pct_mode: (document.getElementById('stockTopNChangePctMode') || {}).value || 'ranking',
         // 【新增】仅前N金额
         stock_topn_amount: parseInt((document.getElementById('stockTopNAmount') || {}).value) || 0,
         stock_topn_amount_mode: (document.getElementById('stockTopNAmountMode') || {}).value || 'ranking',
@@ -121,6 +124,9 @@ function getBondConfig() {
         bond_topn_window_mode: (document.getElementById('bondTopNWindowMode') || {}).value || 'ranking',
         bond_topn_count: parseInt(document.getElementById('bondTopNCount').value) || 0,
         bond_topn_count_mode: (document.getElementById('bondTopNCountMode') || {}).value || 'ranking',
+        // 【新增】仅前N涨跌幅
+        bond_topn_change_pct: parseInt((document.getElementById('bondTopNChangePct') || {}).value) || 0,
+        bond_topn_change_pct_mode: (document.getElementById('bondTopNChangePctMode') || {}).value || 'ranking',
         bond_min1_amount_topn: parseInt(document.getElementById('bondMin1AmountTopN').value) || 0,
         bond_min1_amount_topn_mode: (document.getElementById('bondMin1AmountTopNMode') || {}).value || 'ranking',
         // 【修改】1分钟涨幅区间
@@ -961,6 +967,10 @@ async function syncMonitorConditions() {
                 stock_topn_count: 'stockTopNCount',
                 stock_topn_count_mode: 'stockTopNCountMode',
                 
+                // 仅前N涨跌幅
+                stock_topn_change_pct: 'stockTopNChangePct',
+                stock_topn_change_pct_mode: 'stockTopNChangePctMode',
+                
                 // 仅前N金额
                 stock_topn_amount: 'stockTopNAmount',
                 stock_topn_amount_mode: 'stockTopNAmountMode',
@@ -1011,6 +1021,10 @@ async function syncMonitorConditions() {
                 // 仅前N次数
                 bond_topn_count: 'bondTopNCount',
                 bond_topn_count_mode: 'bondTopNCountMode',
+                
+                // 仅前N涨跌幅
+                bond_topn_change_pct: 'bondTopNChangePct',
+                bond_topn_change_pct_mode: 'bondTopNChangePctMode',
                 
                 // 仅1分钟金额前N
                 bond_min1_amount_topn: 'bondMin1AmountTopN',

@@ -2592,6 +2592,8 @@
             { key: 'stop_duration_str', label: '停攻时长', sortable: true, default: true, sortKey: 'stop_duration_seconds' },
             { key: 'window_count',    label: '区间次数',  sortable: true, default: true },  // 新增
             { key: 'main_net_amount', label: '主力净额',  sortable: true, default: true },
+            { key: 'amount',          label: '成交额',   sortable: true, default: false },
+            { key: 'volume',          label: '成交量',   sortable: true, default: false },
             { key: 'bond_code',       label: '债券代码',  sortable: true, default: true },
             { key: 'bond_name',       label: '债券名称',  sortable: false, default: true },
             { key: 'industry',        label: '行业',     sortable: true, default: true },
@@ -2738,7 +2740,8 @@
             { key: 'count',           label: '累计次数',   sortable: true, default: false },
             { key: 'stop_duration_str', label: '停攻时长', sortable: true, default: true, sortKey: 'stop_duration_seconds' },
             { key: 'window_count',    label: '区间次数',   sortable: true, default: true },
-            { key: 'amount',          label: '金额',       sortable: true, default: true },
+            { key: 'amount',          label: '成交额',     sortable: true, default: true },
+            { key: 'volume',          label: '成交量',     sortable: true, default: false },
             { key: 'industry',        label: '行业',       sortable: true, default: true },
             { key: 'main_net_amount', label: '主力净额',   sortable: true, default: false },
             // 1分钟派生字段
@@ -2971,7 +2974,7 @@
         const _rankSort = {
             'stock-ranking': { field: null, dir: 'desc' },
             'bond-ranking':  { field: null, dir: 'desc' },
-            'industry-ranking': { field: null, dir: 'desc' }        };
+            'industry-ranking': { field: 'avg_change_pct', dir: 'desc' }        };
         // 保存原始数据（用于排序时不重新请求）
         const _rankRawData = {
             'stock-ranking': null,
@@ -3520,6 +3523,16 @@
                             else txt = v.toFixed(0);
                         }
                         return `<td class="amount">${txt}</td>`;
+                    }
+                    case 'volume': {
+                        const v = item.volume || 0;
+                        let txt = '-';
+                        if (v > 0) {
+                            if (v >= 100000000) txt = (v / 100000000).toFixed(2) + '亿';
+                            else if (v >= 10000) txt = (v / 10000).toFixed(1) + '万';
+                            else txt = v.toFixed(0);
+                        }
+                        return `<td class="volume">${txt}</td>`;
                     }
                     case 'price': {
                         let txt = '-';
@@ -4119,6 +4132,8 @@
                 { id: 'stock-topn-window-mode', type: 'select' },
                 { id: 'stock-topn-count-rank', type: 'select' },
                 { id: 'stock-topn-count-rank-mode', type: 'select' },
+                { id: 'stock-topn-change-pct-rank', type: 'select' },
+                { id: 'stock-topn-change-pct-rank-mode', type: 'select' },
                 { id: 'stock-change-min', type: 'value' },
                 { id: 'stock-change-max', type: 'value' },
                 { id: 'stock-change-kind', type: 'select' },
@@ -4154,6 +4169,8 @@
                 { id: 'bond-topn-window-mode', type: 'select' },
                 { id: 'bond-topn-count-rank', type: 'select' },
                 { id: 'bond-topn-count-rank-mode', type: 'select' },
+                { id: 'bond-topn-change-pct-rank', type: 'select' },
+                { id: 'bond-topn-change-pct-rank-mode', type: 'select' },
                 { id: 'bond-min1-amount-topn', type: 'value' },
                 { id: 'bond-min1-amount-topn-mode', type: 'select' },
                 { id: 'bond-min1-change-min', type: 'value' },
@@ -4576,6 +4593,10 @@
                             selectId: 'stock-topn-count-rank',
                             isActive: () => { const el = document.getElementById('stock-topn-count-rank'); return !!(el && parseInt(el.value) > 0); },
                             apply: (d, mode) => applyToggleableFilter(d, mode, 'stock-topn-count-rank', 'count') },
+            topn_change_pct: { label: '仅前N涨跌幅', kind: 'ranking', fixed: false, sortField: 'change_pct',
+                            selectId: 'stock-topn-change-pct-rank',
+                            isActive: () => { const el = document.getElementById('stock-topn-change-pct-rank'); return !!(el && parseInt(el.value) > 0); },
+                            apply: (d, mode) => applyToggleableFilter(d, mode, 'stock-topn-change-pct-rank', 'change_pct') },
             topn_amount:  { label: '仅前N金额', kind: 'ranking', fixed: false, sortField: 'amount',
                             selectId: 'stock-topn-amount',
                             isActive: () => { const el = document.getElementById('stock-topn-amount'); return !!(el && parseInt(el.value) > 0); },
@@ -4871,6 +4892,20 @@
                 onChange: 'onBondSelectChange()',
             },
             {
+                key: 'topn_change_pct',
+                label: '仅前N涨跌幅',
+                type: 'select',
+                selectId: 'bond-topn-change-pct-rank',
+                options: [
+                    { value: '0',  label: '全部', default: true },
+                    { value: '5',  label: '5' },
+                    { value: '10', label: '10' },
+                    { value: '20', label: '20' },
+                    { value: '30', label: '30' },
+                ],
+                onChange: 'onBondSelectChange()',
+            },
+            {
                 key: 'change_range',
                 label: '涨跌幅区间(%)',
                 type: 'range',
@@ -5117,6 +5152,10 @@
                             selectId: 'bond-topn-count-rank',
                             isActive: () => { const el = document.getElementById('bond-topn-count-rank'); return !!(el && parseInt(el.value) > 0); },
                             apply: (d, mode) => applyToggleableFilter(d, mode, 'bond-topn-count-rank', 'count') },
+            topn_change_pct: { label: '仅前N涨跌幅', kind: 'ranking', fixed: false, sortField: 'change_pct',
+                            selectId: 'bond-topn-change-pct-rank',
+                            isActive: () => { const el = document.getElementById('bond-topn-change-pct-rank'); return !!(el && parseInt(el.value) > 0); },
+                            apply: (d, mode) => applyToggleableFilter(d, mode, 'bond-topn-change-pct-rank', 'change_pct') },
             min1_amount_topn: { label: '仅1分钟金额前N', kind: 'ranking', fixed: false, sortField: 'min1_amount',
                             selectId: 'bond-min1-amount-topn',
                             isActive: () => { const el = document.getElementById('bond-min1-amount-topn'); return !!(el && parseInt(el.value) > 0); },
@@ -6434,6 +6473,20 @@
                 onChange: 'onStockTopNCountChange()',
             },
             {
+                key: 'topn_change_pct',
+                label: '仅前N涨跌幅',
+                type: 'select',
+                selectId: 'stock-topn-change-pct-rank',
+                options: [
+                    { value: '0',  label: '全部', default: true },
+                    { value: '5',  label: '5' },
+                    { value: '10', label: '10' },
+                    { value: '20', label: '20' },
+                    { value: '30', label: '30' },
+                ],
+                onChange: 'onStockTopNChangePctChange()',
+            },
+            {
                 key: 'topn_amount',
                 label: '仅前N金额',
                 type: 'select',
@@ -6738,6 +6791,12 @@
 
         // 下拉"仅前N次数"变化：重算 + 持久化
         function onStockTopNCountChange() {
+            rerenderStockRanking();
+            saveFilterState();
+        }
+
+        // 下拉"仅前N涨跌幅"变化：重算 + 持久化
+        function onStockTopNChangePctChange() {
             rerenderStockRanking();
             saveFilterState();
         }
