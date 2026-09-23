@@ -264,19 +264,33 @@ git checkout ee5f108 -- src/gs2026/monitor/monitor_stock.py
 
 ---
 
-## 九、实施记录
+## 十、实施记录
 
-### v1.1（2026-09-23）
+### v1.1（2026-09-23）— P0 实施
 
 | 优化项 | 实施方式 | 代码位置 | 回滚方式 |
 |--------|----------|----------|----------|
-| P0-A executemany | 新增 `_write_mysql_executemany()`，`_write_mysql_async` 优先调用，失败降级 to_sql | `monitor_stock.py:2094-2116` | 删除新函数 + 恢复 `_write_mysql_async` 原有 to_sql 调用 |
-| P0-B 异步 top30 | 原函数重命名为 `_culculate_gp_apqd_top30_internal`，新建 `culculate_gp_apqd_top30` 包装器提交到 `_derived_executor`；原 `_async_calculate_derived` 调用合并进包装器 | `monitor_stock.py:3600-3672, 3528-3535` | 恢复原同步函数 + 恢复原 `_async_calculate_derived` 调用 |
+| P0-A executemany | 新增 `_write_mysql_executemany()`，`_write_mysql_async` 优先调用，失败降级 to_sql | `monitor_stock.py:2094-2116` | 删除新函数 + 恢复原有 to_sql 调用 |
+| P0-B 异步 top30 | 原函数重命名为 `_culculate_gp_apqd_top30_internal`，新建 `culculate_gp_apqd_top30` 包装器提交到 `_derived_executor`；原 `_async_calculate_derived` 调用合并进同一后台任务 | `monitor_stock.py:3600-3672, 3528-3535` | 恢复原同步函数 + 恢复原 `_async_calculate_derived` 调用 |
 | P0-C dtype_map 缓存 | 新增 `_dtype_map_cache: dict = {}`，key=(table_name, frozenset(columns)) | `monitor_stock.py:1889-1892, 1916-1917` | 删除缓存字典 + 恢复函数内直接 return |
+
+### Hotfix v1.2（2026-09-23 13:17）— 闭包引用修复
+
+**问题**：P0-B 异步包装器的 `_run_all` 闭包捕获 `df_now`/`df_prev` 的**引用**而非值。主线程在后台任务运行期间修改 `df_now`（列增减、深拷贝序列化），后台线程读到被污染的 DataFrame，列数变化触发 pandas `Length mismatch: Expected axis has 24 elements, new values have 26 elements`。
+
+**修复**：提交前 `df_now.copy()` / `df_prev.copy()` 隔离为快照，后台线程只读快照。
+
+| 项 | 内容 |
+|----|------|
+| 错误 | `Length mismatch: Expected axis has 24 elements, new values have 26 elements` |
+| 根因 | 异步闭包捕获可变引用，主线程并发修改 DataFrame 结构 |
+| 修复 | `_df_now_snapshot = df_now.copy()`，后台线程改用快照 |
+| commit | `2cd6e5d` |
 
 ### 实施后验证检查清单
 
 - [ ] Tick 总计日志 ≤ 3000ms
+- [ ] 无 `Length mismatch` / `_run_all` 报错
 - [ ] MySQL 数据写入完整（行数正确，无缺失列）
 - [ ] Dashboard `[大盘数据]` 正常显示（无 NaN JSON 错误）
 - [ ] 上攻排行榜（TOP30）正常更新
@@ -285,9 +299,10 @@ git checkout ee5f108 -- src/gs2026/monitor/monitor_stock.py
 
 ---
 
-## 十、版本历史
+## 十一、版本历史
 
 | 版本 | 日期 | 修改内容 | 作者 |
 |------|------|----------|------|
 | v1.0 | 2026-09-23 | 初始版本：瓶颈定位 + P0/P1/P2 方案 + 影响评估 | AI Assistant |
 | v1.1 | 2026-09-23 | **P0 已实施**：P0-A executemany + P0-B 异步 top30 + P0-C dtype_map 缓存 | AI Assistant |
+| v1.2 | 2026-09-23 | **Hotfix**：修复 P0-B 异步闭包捕获可变引用导致 `Length mismatch` 错误（copy 快照隔离） | AI Assistant |
