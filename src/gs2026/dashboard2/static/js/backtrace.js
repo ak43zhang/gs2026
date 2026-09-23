@@ -67,6 +67,16 @@ async function loadAvailableDates() {
 }
 
 /**
+ * 从数字输入框取值：空串返回 null，否则返回数值（保留合法 0 值）
+ */
+function _numOrNull(id) {
+    const el = document.getElementById(id);
+    if (!el || el.value === '' || el.value === null || el.value === undefined) return null;
+    const v = parseFloat(el.value);
+    return isNaN(v) ? null : v;
+}
+
+/**
  * 获取过滤配置
  */
 function getStockConfig() {
@@ -137,6 +147,18 @@ function getBondConfig() {
         bond_change_min: parseFloat(document.getElementById('bondChangeMin').value) || null,
         bond_change_max: parseFloat(document.getElementById('bondChangeMax').value) || null,
         bond_change_range_mode: (document.getElementById('bondChangeRangeMode') || {}).value || 'ranking',
+        // 【新增】个股JSON指标区间（加权斜率2m/5m/15m、1分钟变化率、价格加速度）
+        // 用 _numOrNull 保留合法 0 值（空串才为 null）
+        bond_slope_2m_min: _numOrNull('bondSlope2mMin'),
+        bond_slope_2m_max: _numOrNull('bondSlope2mMax'),
+        bond_slope_5m_min: _numOrNull('bondSlope5mMin'),
+        bond_slope_5m_max: _numOrNull('bondSlope5mMax'),
+        bond_slope_15m_min: _numOrNull('bondSlope15mMin'),
+        bond_slope_15m_max: _numOrNull('bondSlope15mMax'),
+        bond_change_1m_min: _numOrNull('bondChange1mMin'),
+        bond_change_1m_max: _numOrNull('bondChange1mMax'),
+        bond_price_accel_min: _numOrNull('bondPriceAccelMin'),
+        bond_price_accel_max: _numOrNull('bondPriceAccelMax'),
         // 【新增】停攻时长
         bond_stop_duration_lt: parseInt(document.getElementById('bondStopDurationLt')?.value) || 0,
         bond_stop_duration_lt_mode: (document.getElementById('bondStopDurationLtMode') || {}).value || 'ranking',
@@ -1043,6 +1065,19 @@ async function syncMonitorConditions() {
                 bond_min1_change_range_min: 'bondMin1ChangeMin',
                 bond_min1_change_range_max: 'bondMin1ChangeMax',
                 bond_min1_change_range_mode: 'bondMin1ChangeRangeMode',
+                
+                // 个股JSON指标区间（加权斜率2m/5m/15m、1分钟变化率、价格加速度）
+                // monitor 保存键为 <id>_min/_max（id=slope_2m_range 等）
+                bond_slope_2m_range_min: 'bondSlope2mMin',
+                bond_slope_2m_range_max: 'bondSlope2mMax',
+                bond_slope_5m_range_min: 'bondSlope5mMin',
+                bond_slope_5m_range_max: 'bondSlope5mMax',
+                bond_slope_15m_range_min: 'bondSlope15mMin',
+                bond_slope_15m_range_max: 'bondSlope15mMax',
+                bond_change_1m_range_min: 'bondChange1mMin',
+                bond_change_1m_range_max: 'bondChange1mMax',
+                bond_price_accel_range_min: 'bondPriceAccelMin',
+                bond_price_accel_range_max: 'bondPriceAccelMax',
                 
                 // 大盘指标
                 bond_mkt_slope_2m_min: 'bondMktSlope2mMin',

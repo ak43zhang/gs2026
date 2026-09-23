@@ -299,6 +299,18 @@ class DataService:
         # 4. 查询大盘均值分时数据（用于悬浮分时图）- 无论前面从哪里获取数据，都执行
         result['market_avg'] = self._query_market_avg(date)
 
+        # 【NaN 安全】清洗返回数据中的 float('nan') → None，防止 jsonify 输出非法 JSON "NaN"
+        def _sanitize(obj):
+            if isinstance(obj, float) and obj != obj:  # NaN check
+                return None
+            if isinstance(obj, dict):
+                return {k: _sanitize(v) for k, v in obj.items()}
+            if isinstance(obj, list):
+                return [_sanitize(v) for v in obj]
+            return obj
+
+        result = _sanitize(result)
+
         return result
 
     def _query_market_avg(self, date: Optional[str] = None) -> List[Dict]:
@@ -501,7 +513,7 @@ class DataService:
                                     import json
                                     if isinstance(data_json, bytes):
                                         data_json = data_json.decode('utf-8')
-                                    all_industries = json.loads(data_json)
+                                    all_industries = redis_util._nan_safe_json_loads(data_json)
                                     net_map = {str(row.get('code', '')): row.get('industry_cumulative_main_net')
                                                for row in all_industries}
                                     # 【新增】行业上攻可选列字段映射

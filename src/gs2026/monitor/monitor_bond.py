@@ -52,8 +52,10 @@ import os as _os
 
 def _load_tdx_servers():
     """Load fresh TDX servers from configs/tdx_ips.json"""
+    # __file__ = <root>/src/gs2026/monitor/monitor_bond.py
+    # 需向上 4 层（monitor -> gs2026 -> src -> <root>）才能到达 configs/
     cfg_path = _os.path.join(
-        _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
+        _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))),
         'configs', 'tdx_ips.json'
     )
     try:
@@ -68,33 +70,27 @@ def _load_tdx_servers():
     return None
 
 _TDX_DYNAMIC = _load_tdx_servers()
-if _TDX_DYNAMIC is not None:
+if _TDX_DYNAMIC:
     TDX_SERVERS = _TDX_DYNAMIC
+    logger.info(f"[tdx] 使用动态服务器列表: {len(TDX_SERVERS)} 个（来自 configs/tdx_ips.json）")
 else:
-    # Use hardcoded TDX_SERVERS below
-    pass
-
-# [Original TDX_SERVERS as fallback]
-TDX_SERVERS = [
-    ('202.108.253.139', 80),
-    ('123.125.108.90', 7709),
-    ('218.75.126.9', 7709),
-    ('202.108.253.131', 7709),
-
-    ("119.147.212.81", 7709),
-    ("119.147.212.82", 7709),
-    ("119.147.212.83", 7709),
-    ("121.14.104.69", 7709),
-    ("121.14.104.70", 7709),
-    ("106.120.74.86", 7709),
-    ("114.80.63.45", 7709),
-    ("117.184.140.156", 7709),
-    ("113.105.73.88", 7709),
-    ("114.80.149.19", 7709),
-    ("hq.cjis.cn", 7709),
-    ("sztdx.gtjas.com", 7709),
-    ("shtdx.gtjas.com", 7709)
-]
+    # [Original TDX_SERVERS as fallback] — 仅 config 加载失败时使用
+    TDX_SERVERS = [
+        # ("119.147.212.81", 7709),
+        # ("119.147.212.82", 7709),
+        # ("119.147.212.83", 7709),
+        # ("121.14.104.69", 7709),
+        # ("121.14.104.70", 7709),
+        # ("106.120.74.86", 7709),
+        # ("114.80.63.45", 7709),
+        # ("117.184.140.156", 7709),
+        # ("113.105.73.88", 7709),
+        # ("114.80.149.19", 7709),
+        ("hq.cjis.cn", 7709),
+        ("sztdx.gtjas.com", 7709),
+        ("shtdx.gtjas.com", 7709),
+    ]
+    logger.warning(f"[tdx] 动态列表加载失败，使用硬编码兜底列表: {len(TDX_SERVERS)} 个")
 
 # ========== TDX 服务器池管理（增强版）==========
 _tdx_server_status = {}  # 服务器状态: {server: {'healthy': bool, 'fail_count': int, 'last_check': float}}

@@ -376,11 +376,12 @@ class ChangeRangeFilter(Filter):
     kind = 'ranking'
     
     def __init__(self, min_val: Optional[float] = None, max_val: Optional[float] = None, 
-                 mode: str = 'ranking', field: str = 'change_pct'):
+                 mode: str = 'ranking', field: str = 'change_pct', skip_none: bool = False):
         self.min_val = min_val
         self.max_val = max_val
         self.mode = mode
         self.field = field
+        self.skip_none = skip_none  # True: 字段为 None/缺失的项直接排除（用于个股JSON指标）
         self._full_data = None
     
     def is_active(self) -> bool:
@@ -397,7 +398,11 @@ class ChangeRangeFilter(Filter):
         """从 source 中筛选 change_pct 在区间内的项，返回 code 集合"""
         result = set()
         for item in source:
-            val = _to_float(item.get(self.field, 0))
+            raw = item.get(self.field, None)
+            # 【新增】skip_none: 字段缺失或为 None 的项不通过（个股JSON指标语义）
+            if self.skip_none and raw is None:
+                continue
+            val = _to_float(raw)
             if self.min_val is not None and val < self.min_val:
                 continue
             if self.max_val is not None and val > self.max_val:

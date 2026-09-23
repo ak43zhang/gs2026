@@ -74,6 +74,7 @@ def preload_sssj(engine, date: str, asset_type: str, start_time: str = None,
         {time_str: {code: {字段...}}}
     """
     from sqlalchemy import text, inspect
+    has_ext_indicators = False
     if asset_type == 'stock':
         table = f"monitor_gp_sssj_{date}"
         code_col = 'stock_code'
@@ -98,10 +99,14 @@ def preload_sssj(engine, date: str, asset_type: str, start_time: str = None,
         # 【新增】探测表结构，若含1分钟字段则一并查询（老日期表可能无此列，回退兼容）
         try:
             existing_cols = {c['name'] for c in inspect(engine).get_columns(table)}
-            extra = [c for c in ('min1_change_pct', 'min1_amount') if c in existing_cols]
+            extra = [c for c in ('min1_change_pct', 'min1_amount', 'volume') if c in existing_cols]
             if extra:
                 field_cols = field_cols + extra
                 select_cols = select_cols + ', ' + ', '.join(extra)
+            # 【新增】个股JSON指标（斜率/1分钟变化率/价格加速度）来自 ext_indicators
+            if 'ext_indicators' in existing_cols:
+                has_ext_indicators = True
+                select_cols = select_cols + ', ext_indicators'
         except Exception as e:
             logger.warning(f"[预加载] 探测 {table} 字段失败(按基础字段处理): {e}")
 
@@ -140,6 +145,27 @@ def preload_sssj(engine, date: str, asset_type: str, start_time: str = None,
         return {}
 
     df[code_col] = df[code_col].astype(str).str.zfill(6)
+
+    # 【新增】展开 ext_indicators JSON 的个股级指标到独立列（供 ChangeRangeFilter 直接读取）
+    _EXT_INDIV_FIELDS = ['weighted_slope_2m', 'weighted_slope_5m', 'weighted_slope_15m',
+                         'change_1m_pct', 'price_acceleration']
+    if has_ext_indicators and 'ext_indicators' in df.columns:
+        import json as _json
+        def _parse_ext(s):
+            if s is None:
+                return {}
+            if isinstance(s, dict):
+                return s
+            try:
+                return _json.loads(s)
+            except Exception:
+                return {}
+        ext_series = df['ext_indicators'].apply(_parse_ext)
+        for f in _EXT_INDIV_FIELDS:
+            # None 保留为 None（ChangeRangeFilter skip_none=True 会正确排除），非None转float
+            df[f] = ext_series.apply(lambda d: d.get(f))
+            field_cols.append(f)
+        df = df.drop(columns=['ext_indicators'])
 
     # 去重防护：同一 time 内同一 code 若出现多行（数据异常/code多形式经zfill归并），
     # 保留最后一条（按查询顺序，通常即最新），避免 set_index().to_dict('index') 因索引不唯一崩溃

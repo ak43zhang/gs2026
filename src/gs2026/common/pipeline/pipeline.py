@@ -226,6 +226,20 @@ class UnifiedPipeline:
                 self.config.bond_change_min,
                 self.config.bond_change_min_mode))
         
+        # 【新增】债券个股JSON指标区间（5个指标，predicate模式，字段已扁平化到行）
+        # 加权斜率(2m/5m/15m)、1分钟变化率、价格加速度 - 个股级，字段缺失(None)的债券不通过
+        for field, cfg_min, cfg_max in [
+            ('weighted_slope_2m',  'bond_slope_2m_min',  'bond_slope_2m_max'),
+            ('weighted_slope_5m',  'bond_slope_5m_min',  'bond_slope_5m_max'),
+            ('weighted_slope_15m', 'bond_slope_15m_min', 'bond_slope_15m_max'),
+            ('change_1m_pct',      'bond_change_1m_min', 'bond_change_1m_max'),
+            ('price_acceleration', 'bond_price_accel_min','bond_price_accel_max'),
+        ]:
+            mn = getattr(self.config, cfg_min)
+            mx = getattr(self.config, cfg_max)
+            if mn is not None or mx is not None:
+                filters.append(ChangeRangeFilter(mn, mx, 'predicate', field, skip_none=True))
+        
         # 【新增】行业次数前N（ranking语义：取前N行业的所有债券）
         if self.config.bond_topn_sectors > 0:
             filters.append(TopNSectorsFilter(self.config.bond_topn_sectors))

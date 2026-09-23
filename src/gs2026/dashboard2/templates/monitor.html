@@ -4179,6 +4179,16 @@
                 { id: 'bond-change-min', type: 'value' },
                 { id: 'bond-change-max', type: 'value' },
                 { id: 'bond-change-kind', type: 'select' },
+                { id: 'bond-slope-2m-min', type: 'value' },
+                { id: 'bond-slope-2m-max', type: 'value' },
+                { id: 'bond-slope-5m-min', type: 'value' },
+                { id: 'bond-slope-5m-max', type: 'value' },
+                { id: 'bond-slope-15m-min', type: 'value' },
+                { id: 'bond-slope-15m-max', type: 'value' },
+                { id: 'bond-change-1m-min', type: 'value' },
+                { id: 'bond-change-1m-max', type: 'value' },
+                { id: 'bond-price-accel-min', type: 'value' },
+                { id: 'bond-price-accel-max', type: 'value' },
                 { id: 'bond-stop-duration-lt', type: 'value' },
             ],
         };
@@ -4924,6 +4934,51 @@
                 onChange: 'onBondSelectChange()',
             },
             {
+                key: 'slope_2m_range',
+                label: '加权斜率(2m)区间',
+                type: 'range',
+                minId: 'bond-slope-2m-min',
+                maxId: 'bond-slope-2m-max',
+                inputMin: -1, inputMax: 1, inputStep: 0.0001,
+                onChange: 'onBondSelectChange()',
+            },
+            {
+                key: 'slope_5m_range',
+                label: '加权斜率(5m)区间',
+                type: 'range',
+                minId: 'bond-slope-5m-min',
+                maxId: 'bond-slope-5m-max',
+                inputMin: -1, inputMax: 1, inputStep: 0.0001,
+                onChange: 'onBondSelectChange()',
+            },
+            {
+                key: 'slope_15m_range',
+                label: '加权斜率(15m)区间',
+                type: 'range',
+                minId: 'bond-slope-15m-min',
+                maxId: 'bond-slope-15m-max',
+                inputMin: -1, inputMax: 1, inputStep: 0.0001,
+                onChange: 'onBondSelectChange()',
+            },
+            {
+                key: 'change_1m_range',
+                label: '1分钟变化率区间',
+                type: 'range',
+                minId: 'bond-change-1m-min',
+                maxId: 'bond-change-1m-max',
+                inputMin: -10, inputMax: 10, inputStep: 0.01,
+                onChange: 'onBondSelectChange()',
+            },
+            {
+                key: 'price_accel_range',
+                label: '价格加速度区间',
+                type: 'range',
+                minId: 'bond-price-accel-min',
+                maxId: 'bond-price-accel-max',
+                inputMin: -1, inputMax: 1, inputStep: 0.0001,
+                onChange: 'onBondSelectChange()',
+            },
+            {
                 key: 'min1_amount_topn',
                 label: '仅1分钟金额前N',
                 type: 'number',
@@ -5010,7 +5065,7 @@
                 } else if (f.type === 'select') {
                     // 优先级：已渲染的DOM值 > 持久化值 > 默认
                     const liveEl = document.getElementById(f.selectId);
-                    const dflt = (f.selectId === 'bond-topn-amount') ? '30' : '0';
+                    const dflt = '0';
                     const persisted = getPersistedValue(f.selectId);
                     const curVal = liveEl ? liveEl.value : (persisted !== undefined ? persisted : dflt);
                     html += `<label>${f.label}</label>`;
@@ -5140,10 +5195,26 @@
                                 return !!(minEl && parseFloat(minEl.value)) || !!(maxEl && parseFloat(maxEl.value));
                             },
                             apply: (d) => filterByRange(d, 'bond-change-min', 'bond-change-max', 'change_pct') },
-            topn_amount:  { label: '仅前N金额',     kind: 'ranking', fixed: false, sortField: 'amount',
-                            selectId: 'bond-topn-amount',
-                            isActive: () => { const el = document.getElementById('bond-topn-amount'); return !!(el && parseInt(el.value) > 0); },
-                            apply: (d, mode) => applyToggleableFilter(d, mode, 'bond-topn-amount', 'amount') },
+            slope_2m_range: { label: '加权斜率(2m)区间', kind: 'predicate', fixed: false,
+                            minId: 'bond-slope-2m-min', maxId: 'bond-slope-2m-max',
+                            isActive: () => { const a=document.getElementById('bond-slope-2m-min'), b=document.getElementById('bond-slope-2m-max'); return !!(a && a.value !== '' && !isNaN(parseFloat(a.value))) || !!(b && b.value !== '' && !isNaN(parseFloat(b.value))); },
+                            apply: (d) => filterByRangeJson(d, 'bond-slope-2m-min', 'bond-slope-2m-max', 'ext_indicators', 'weighted_slope_2m') },
+            slope_5m_range: { label: '加权斜率(5m)区间', kind: 'predicate', fixed: false,
+                            minId: 'bond-slope-5m-min', maxId: 'bond-slope-5m-max',
+                            isActive: () => { const a=document.getElementById('bond-slope-5m-min'), b=document.getElementById('bond-slope-5m-max'); return !!(a && a.value !== '' && !isNaN(parseFloat(a.value))) || !!(b && b.value !== '' && !isNaN(parseFloat(b.value))); },
+                            apply: (d) => filterByRangeJson(d, 'bond-slope-5m-min', 'bond-slope-5m-max', 'ext_indicators', 'weighted_slope_5m') },
+            slope_15m_range: { label: '加权斜率(15m)区间', kind: 'predicate', fixed: false,
+                            minId: 'bond-slope-15m-min', maxId: 'bond-slope-15m-max',
+                            isActive: () => { const a=document.getElementById('bond-slope-15m-min'), b=document.getElementById('bond-slope-15m-max'); return !!(a && a.value !== '' && !isNaN(parseFloat(a.value))) || !!(b && b.value !== '' && !isNaN(parseFloat(b.value))); },
+                            apply: (d) => filterByRangeJson(d, 'bond-slope-15m-min', 'bond-slope-15m-max', 'ext_indicators', 'weighted_slope_15m') },
+            change_1m_range: { label: '1分钟变化率区间', kind: 'predicate', fixed: false,
+                            minId: 'bond-change-1m-min', maxId: 'bond-change-1m-max',
+                            isActive: () => { const a=document.getElementById('bond-change-1m-min'), b=document.getElementById('bond-change-1m-max'); return !!(a && a.value !== '' && !isNaN(parseFloat(a.value))) || !!(b && b.value !== '' && !isNaN(parseFloat(b.value))); },
+                            apply: (d) => filterByRangeJson(d, 'bond-change-1m-min', 'bond-change-1m-max', 'ext_indicators', 'change_1m_pct') },
+            price_accel_range: { label: '价格加速度区间', kind: 'predicate', fixed: false,
+                            minId: 'bond-price-accel-min', maxId: 'bond-price-accel-max',
+                            isActive: () => { const a=document.getElementById('bond-price-accel-min'), b=document.getElementById('bond-price-accel-max'); return !!(a && a.value !== '' && !isNaN(parseFloat(a.value))) || !!(b && b.value !== '' && !isNaN(parseFloat(b.value))); },
+                            apply: (d) => filterByRangeJson(d, 'bond-price-accel-min', 'bond-price-accel-max', 'ext_indicators', 'price_acceleration') },
             topn_window:  { label: '仅前N区间次数', kind: 'ranking', fixed: false, sortField: 'window_count',
                             selectId: 'bond-topn-window',
                             isActive: () => { const el = document.getElementById('bond-topn-window'); return !!(el && parseInt(el.value) > 0); },
@@ -5156,6 +5227,10 @@
                             selectId: 'bond-topn-change-pct-rank',
                             isActive: () => { const el = document.getElementById('bond-topn-change-pct-rank'); return !!(el && parseInt(el.value) > 0); },
                             apply: (d, mode) => applyToggleableFilter(d, mode, 'bond-topn-change-pct-rank', 'change_pct') },
+            topn_amount:  { label: '仅前N金额', kind: 'ranking', fixed: false, sortField: 'amount',
+                            selectId: 'bond-topn-amount',
+                            isActive: () => { const el = document.getElementById('bond-topn-amount'); return !!(el && parseInt(el.value) > 0); },
+                            apply: (d, mode) => applyToggleableFilter(d, mode, 'bond-topn-amount', 'amount') },
             min1_amount_topn: { label: '仅1分钟金额前N', kind: 'ranking', fixed: false, sortField: 'min1_amount',
                             selectId: 'bond-min1-amount-topn',
                             isActive: () => { const el = document.getElementById('bond-min1-amount-topn'); return !!(el && parseInt(el.value) > 0); },
@@ -6401,6 +6476,33 @@
             
             return data.filter(it => {
                 const val = parseFloat(it[field]) || 0;
+                if (minVal !== null && val < minVal) return false;
+                if (maxVal !== null && val > maxVal) return false;
+                return true;
+            });
+        }
+
+        // JSON感知的区间过滤：字段嵌套在 ext_indicators JSON 内（个股级指标）
+        // None/缺失值的项直接排除（与后端 skip_none 语义一致）
+        function filterByRangeJson(data, minId, maxId, jsonField, key) {
+            const minEl = document.getElementById(minId);
+            const maxEl = document.getElementById(maxId);
+            const minVal = minEl ? (parseFloat(minEl.value) || null) : null;
+            const maxVal = maxEl ? (parseFloat(maxEl.value) || null) : null;
+
+            if (minVal === null && maxVal === null) return data;
+
+            return data.filter(it => {
+                let raw = it[key];
+                if ((raw === undefined || raw === null) && it[jsonField]) {
+                    try {
+                        const ext = typeof it[jsonField] === 'string' ? JSON.parse(it[jsonField]) : it[jsonField];
+                        raw = ext ? ext[key] : null;
+                    } catch (e) { raw = null; }
+                }
+                if (raw === undefined || raw === null) return false;  // None 排除
+                const val = parseFloat(raw);
+                if (isNaN(val)) return false;
                 if (minVal !== null && val < minVal) return false;
                 if (maxVal !== null && val > maxVal) return false;
                 return true;

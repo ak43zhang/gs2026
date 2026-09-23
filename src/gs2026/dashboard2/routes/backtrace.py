@@ -167,6 +167,12 @@ def _assemble_bond(code, cnt, name, wc_map, sssj_slice, industry_map, green_set,
         # 1分钟字段（老日期表无此列时兜底为0，即不触发相关过滤）
         'min1_change_pct': float(s.get('min1_change_pct', 0) or 0),
         'min1_amount': float(s.get('min1_amount', 0) or 0),
+        # 【新增】个股JSON指标（来自 ext_indicators 展开，None 保留以便过滤时正确排除）
+        'weighted_slope_2m': s.get('weighted_slope_2m'),
+        'weighted_slope_5m': s.get('weighted_slope_5m'),
+        'weighted_slope_15m': s.get('weighted_slope_15m'),
+        'change_1m_pct': s.get('change_1m_pct'),
+        'price_acceleration': s.get('price_acceleration'),
         'industry_name': industry_map.get(code, '-'),
         'is_green': str(code).zfill(6) in green_set,
         # 【停攻时长】

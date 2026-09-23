@@ -108,6 +108,18 @@ class FilterConfig:
     bond_mkt_acceleration_min: Optional[float] = None  # 大盘价格加速度最小值
     bond_mkt_acceleration_max: Optional[float] = None  # 大盘价格加速度最大值
 
+    # 【新增】债券个股JSON指标条件（个股级，区间模式，取自每债券 ext_indicators）
+    bond_slope_2m_min: Optional[float] = None   # 个股加权斜率(2min)最小值
+    bond_slope_2m_max: Optional[float] = None   # 个股加权斜率(2min)最大值
+    bond_slope_5m_min: Optional[float] = None   # 个股加权斜率(5min)最小值
+    bond_slope_5m_max: Optional[float] = None   # 个股加权斜率(5min)最大值
+    bond_slope_15m_min: Optional[float] = None  # 个股加权斜率(15min)最小值
+    bond_slope_15m_max: Optional[float] = None  # 个股加权斜率(15min)最大值
+    bond_change_1m_min: Optional[float] = None  # 个股1分钟变化率最小值
+    bond_change_1m_max: Optional[float] = None  # 个股1分钟变化率最大值
+    bond_price_accel_min: Optional[float] = None  # 个股价格加速度最小值
+    bond_price_accel_max: Optional[float] = None  # 个股价格加速度最大值
+
     # 【新增】债券停攻时长条件
     bond_stop_duration_lt: int = 0             # 停攻时长小于N秒，0=不启用
     bond_stop_duration_lt_mode: str = 'ranking'
@@ -243,6 +255,17 @@ class FilterConfig:
             bond_mkt_vwap_bias_max=_float('bond_mkt_vwap_bias_max', default=None),
             bond_mkt_acceleration_min=_float('bond_mkt_acceleration_min', default=None),
             bond_mkt_acceleration_max=_float('bond_mkt_acceleration_max', default=None),
+            # 【新增】债券个股JSON指标条件（个股级，区间模式）
+            bond_slope_2m_min=_float('bond_slope_2m_min', default=None),
+            bond_slope_2m_max=_float('bond_slope_2m_max', default=None),
+            bond_slope_5m_min=_float('bond_slope_5m_min', default=None),
+            bond_slope_5m_max=_float('bond_slope_5m_max', default=None),
+            bond_slope_15m_min=_float('bond_slope_15m_min', default=None),
+            bond_slope_15m_max=_float('bond_slope_15m_max', default=None),
+            bond_change_1m_min=_float('bond_change_1m_min', default=None),
+            bond_change_1m_max=_float('bond_change_1m_max', default=None),
+            bond_price_accel_min=_float('bond_price_accel_min', default=None),
+            bond_price_accel_max=_float('bond_price_accel_max', default=None),
             # 【新增】债券停攻时长条件
             bond_stop_duration_lt=_int('bond_stop_duration_lt', 'stop_duration_lt'),
             bond_stop_duration_lt_mode=_mode('bond_stop_duration_lt_mode', 'stop_duration_lt_mode', 'bond_stop_duration_lt_mode'),
@@ -331,6 +354,17 @@ class FilterConfig:
             'bond_mkt_vwap_bias_max': self.bond_mkt_vwap_bias_max,
             'bond_mkt_acceleration_min': self.bond_mkt_acceleration_min,
             'bond_mkt_acceleration_max': self.bond_mkt_acceleration_max,
+            # 【新增】债券个股JSON指标条件（个股级，区间模式）
+            'bond_slope_2m_min': self.bond_slope_2m_min,
+            'bond_slope_2m_max': self.bond_slope_2m_max,
+            'bond_slope_5m_min': self.bond_slope_5m_min,
+            'bond_slope_5m_max': self.bond_slope_5m_max,
+            'bond_slope_15m_min': self.bond_slope_15m_min,
+            'bond_slope_15m_max': self.bond_slope_15m_max,
+            'bond_change_1m_min': self.bond_change_1m_min,
+            'bond_change_1m_max': self.bond_change_1m_max,
+            'bond_price_accel_min': self.bond_price_accel_min,
+            'bond_price_accel_max': self.bond_price_accel_max,
             # 【新增】债券停攻时长条件
             'bond_stop_duration_lt': self.bond_stop_duration_lt,
             'bond_stop_duration_lt_mode': self.bond_stop_duration_lt_mode,
@@ -402,4 +436,15 @@ class FilterConfig:
             self.bond_mkt_vwap_bias_max is not None,
             self.bond_mkt_acceleration_min is not None,
             self.bond_mkt_acceleration_max is not None,
+            # 【新增】个股JSON指标条件（个股级，五个指标）
+            self.bond_slope_2m_min is not None,
+            self.bond_slope_2m_max is not None,
+            self.bond_slope_5m_min is not None,
+            self.bond_slope_5m_max is not None,
+            self.bond_slope_15m_min is not None,
+            self.bond_slope_15m_max is not None,
+            self.bond_change_1m_min is not None,
+            self.bond_change_1m_max is not None,
+            self.bond_price_accel_min is not None,
+            self.bond_price_accel_max is not None,
         ])

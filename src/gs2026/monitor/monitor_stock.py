@@ -3188,6 +3188,9 @@ def deal_gp_works(loop_start):
     _prev_main_cached = None
     _prev_main_cached_valid = False  # 标记是否成功获取（区分None=未取到 vs None=还没取）
 
+    # 【修复】各阶段耗时变量先初始化为0，防止某阶段抛异常后变量未绑定导致 UnboundLocalError
+    t1_elapsed = t2_elapsed = t3_elapsed = t4_elapsed = t5_elapsed = t6_elapsed = 0.0
+
     try:
         # ========== 阶段1：数据采集 ==========
         t1 = time.time()

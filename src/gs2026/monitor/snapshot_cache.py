@@ -217,16 +217,17 @@ def _recover_mysql_backup(engine, date):
         for row in rows:
             stype, sjson = row[0], row[1]
             if stype == 'mkt':
-                mkt_snap = json.loads(sjson)
+                mkt_snap = redis_util._nan_safe_json_loads(sjson)
             elif stype == 'bonds':
-                bonds_snap = json.loads(sjson)
+                bonds_snap = redis_util._nan_safe_json_loads(sjson)
     return mkt_snap, bonds_snap
 
 
 def _loads(data):
-    """安全解析 Redis 返回的 JSON（兼容 bytes/str）"""
+    """安全解析 JSON（兼容 bytes/str + 旧数据中的裸 NaN）"""
     if data is None:
         return None
     if isinstance(data, bytes):
         data = data.decode()
-    return json.loads(data)
+    # 用 redis_util 的 NaN 容错解析器
+    return redis_util._nan_safe_json_loads(data)

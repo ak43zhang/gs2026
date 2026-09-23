@@ -6,7 +6,7 @@ import io
 import json
 import time
 import zlib
-from typing import Optional, List, Dict, Any, Tuple
+from typing import Optional, List, Dict, Any, Tuple, Union
 
 import pandas as pd
 import redis
@@ -177,7 +177,10 @@ def save_dataframe_to_redis(
         use_compression: 是否启用压缩
     """
     client = _get_redis_client()
-    data_json = df.to_json(orient='records', force_ascii=False)
+    # 【修复】NaN 不是合法 JSON，to_json 会原样输出 "NaN" 导致 json.loads 解析失败。
+    # 把 NaN 替换为 None，序列化后变成 null。
+    df_clean = df.where(pd.notnull(df), None)
+    data_json = df_clean.to_json(orient='records', force_ascii=False)
 
     key = f"{table_name}:{time_full}"
     if use_compression:
@@ -221,10 +224,68 @@ def save_dataframe_to_redis_dict(df: pd.DataFrame, table_name: str) -> None:
         table_name: Redis 键名
     """
     client = _get_redis_client()
-    data_json = df.to_json(orient='records', force_ascii=False)
+    # 【修复】NaN 不是合法 JSON，to_json 会原样输出 "NaN" 导致 json.loads 解析失败。
+    df_clean = df.where(pd.notnull(df), None)
+    data_json = df_clean.to_json(orient='records', force_ascii=False)
     client.set(table_name, data_json)
 
     logger.info(f"已存储表 {table_name} 的数据，共 {len(df)} 条记录")
+
+
+def _nan_safe_json_loads(data: Union[str, bytes, None]) -> Any:
+    """安全解析 JSON，兼容含裸 NaN 的旧数据。
+
+    pandas.to_json() 会将 NaN 原样输出为 "NaN"（非法 JSON），
+    导致 json.loads() 报 SyntaxError。此函数先做文本修复再解析。
+
+    修复逻辑：将裸 NaN 替换为 null，但跳过 JSON 字符串值内部的 NaN。
+    用状态机逐字符扫描，只替换不在双引号字符串内的 NaN。
+
+    Args:
+        data: JSON 字符串或 bytes，或 None
+
+    Returns:
+        解析后的 Python 对象，解析失败返回 None
+    """
+    if data is None:
+        return None
+    if isinstance(data, bytes):
+        data = data.decode('utf-8', errors='replace')
+    if not isinstance(data, str) or not data.strip():
+        return None
+
+    # 状态机：跳过双引号字符串内部，只替换裸 NaN
+    result = []
+    i = 0
+    n = len(data)
+    in_string = False
+    while i < n:
+        ch = data[i]
+        if ch == '"' and (i == 0 or data[i - 1] != '\\'):
+            in_string = not in_string
+            result.append(ch)
+            i += 1
+        elif in_string:
+            result.append(ch)
+            i += 1
+        elif data[i:i + 3] == 'NaN' and (
+                i + 3 == n or not data[i + 3].isalnum() and data[i + 3] != '_'
+        ) and (i == 0 or not data[i - 1].isalnum() and data[i - 1] != '_'):
+            result.append('null')
+            i += 3
+        else:
+            result.append(ch)
+            i += 1
+
+    fixed = ''.join(result)
+    try:
+        return json.loads(fixed)
+    except (json.JSONDecodeError, SyntaxError):
+        try:
+            return json.loads(data)
+        except (json.JSONDecodeError, SyntaxError):
+            logger.warning(f"JSON 解析失败，数据片段: {data[:200]}")
+            return None
 
 
 def load_dataframe_by_key(key: str, use_compression: bool = False) -> Optional[pd.DataFrame]:
@@ -257,7 +318,15 @@ def load_dataframe_by_key(key: str, use_compression: bool = False) -> Optional[p
         json_str = data.decode('utf-8') if isinstance(data, bytes) else data
 
     try:
-        return pd.read_json(io.StringIO(json_str), orient='records')
+        # 【NaN 安全】先用 _nan_safe_json_loads 将 JSON 中的裸 NaN 转为 null（None），
+        # 再传给 pd.DataFrame。避免 pd.read_json 将 NaN 转为 float('nan') 后无法清洗。
+        parsed = _nan_safe_json_loads(json_str)
+        if parsed is None:
+            return None
+        df = pd.DataFrame(parsed)
+        # convert_dtypes 确保 float64  nullable 化（若仍有残留 NaN），
+        # 使 to_dict() + jsonify 序列化时输出 null 而非 NaN
+        return df.convert_dtypes()
     except Exception as e:
         logger.error(f"解析 JSON 失败: {e}")
         return None
