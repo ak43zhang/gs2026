@@ -1,10 +1,11 @@
 # monitor_stock.py 性能优化方案
 
 > **文件**：`src/gs2026/monitor/monitor_stock.py`  
-> **版本**：v1.0  
-> **日期**：2026-09-23  
-> **状态**：待实施（需用户审核）  
-> **基准 commit**：`ee5f108`（回退点：上攻排行仅前N涨跌幅/成交额成交量列/行业全量+涨幅排序）
+> **版本**：v1.1（已实施）  
+> **实施日期**：2026-09-23  
+> **状态**：✅ P0 已实施，待验证  
+> **基准 commit**：`ee5f108`  
+> **实施后 commit**：`（待提交）`
 
 ---
 
@@ -263,8 +264,30 @@ git checkout ee5f108 -- src/gs2026/monitor/monitor_stock.py
 
 ---
 
+## 九、实施记录
+
+### v1.1（2026-09-23）
+
+| 优化项 | 实施方式 | 代码位置 | 回滚方式 |
+|--------|----------|----------|----------|
+| P0-A executemany | 新增 `_write_mysql_executemany()`，`_write_mysql_async` 优先调用，失败降级 to_sql | `monitor_stock.py:2094-2116` | 删除新函数 + 恢复 `_write_mysql_async` 原有 to_sql 调用 |
+| P0-B 异步 top30 | 原函数重命名为 `_culculate_gp_apqd_top30_internal`，新建 `culculate_gp_apqd_top30` 包装器提交到 `_derived_executor`；原 `_async_calculate_derived` 调用合并进包装器 | `monitor_stock.py:3600-3672, 3528-3535` | 恢复原同步函数 + 恢复原 `_async_calculate_derived` 调用 |
+| P0-C dtype_map 缓存 | 新增 `_dtype_map_cache: dict = {}`，key=(table_name, frozenset(columns)) | `monitor_stock.py:1889-1892, 1916-1917` | 删除缓存字典 + 恢复函数内直接 return |
+
+### 实施后验证检查清单
+
+- [ ] Tick 总计日志 ≤ 3000ms
+- [ ] MySQL 数据写入完整（行数正确，无缺失列）
+- [ ] Dashboard `[大盘数据]` 正常显示（无 NaN JSON 错误）
+- [ ] 上攻排行榜（TOP30）正常更新
+- [ ] 派生字段 `consecutive_attacks` 从第 2 个 tick 开始正常计数
+- [ ] 重启后 TickStateCache 三级缓存正常工作
+
+---
+
 ## 十、版本历史
 
 | 版本 | 日期 | 修改内容 | 作者 |
 |------|------|----------|------|
 | v1.0 | 2026-09-23 | 初始版本：瓶颈定位 + P0/P1/P2 方案 + 影响评估 | AI Assistant |
+| v1.1 | 2026-09-23 | **P0 已实施**：P0-A executemany + P0-B 异步 top30 + P0-C dtype_map 缓存 | AI Assistant |

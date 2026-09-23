@@ -1884,10 +1884,13 @@ _table_ready: set = set()
 _table_ready_lock = threading.Lock()
 
 
+_dtype_map_cache: dict = {}
+
+
 def _get_dtype_map(df: pd.DataFrame, table_name: str) -> dict:
     """
     获取DataFrame列到SQL类型的映射。
-    【修复】禁用缓存，每次重新计算，确保新字段正确写入。
+    使用缓存：key=(table_name, frozenset(df.columns))，列变化时自动失效。
 
     Args:
         df: DataFrame
@@ -1896,6 +1899,10 @@ def _get_dtype_map(df: pd.DataFrame, table_name: str) -> dict:
     Returns:
         dict: 列名到SQLAlchemy类型的映射
     """
+    cache_key = (table_name, frozenset(df.columns))
+    if cache_key in _dtype_map_cache:
+        return _dtype_map_cache[cache_key]
+
     dtype_map = {}
     for col in df.columns:
         if df[col].dtype == 'object':
@@ -1924,6 +1931,7 @@ def _get_dtype_map(df: pd.DataFrame, table_name: str) -> dict:
             # 【新增】开盘价
             dtype_map[col] = sa_types.DECIMAL(10, 2)
 
+    _dtype_map_cache[cache_key] = dtype_map
     return dtype_map
 
 
@@ -2071,9 +2079,37 @@ def _ensure_mysql_columns(conn, table_name: str, df: pd.DataFrame, dtype_map: di
             logger.info(f"[异步存储] 表{table_name}添加列: {col} ({mysql_type})")
 
 
+def _write_mysql_executemany(df: pd.DataFrame, table_name: str, dtype_map: dict) -> bool:
+    """
+     executemany 批量 INSERT，替代 df.to_sql(method='multi')。
+    将 DataFrame 转为字典列表，一次性通过 text()+params_list 提交。
+    返回 True 表示成功，False 表示失败（调用方应降级到 to_sql）。
+    """
+    try:
+        # 替换 NaN 为 None（SQLAlchemy 无法处理 NaN）
+        df_clean = df.where(pd.notnull(df), None)
+        cols = list(df_clean.columns)
+        placeholders = ', '.join([f':{c}' for c in cols])
+        col_list = ', '.join([f'`{c}`' for c in cols])
+        insert_sql = f"INSERT INTO `{table_name}` ({col_list}) VALUES ({placeholders})"
+        params_list = df_clean[cols].to_dict('records')
+
+        with engine.begin() as conn:
+            conn.execute(sa_text(insert_sql), params_list)
+        logger.info(f"[异步存储][executemany] MySQL写入完成: {table_name}，{len(df_clean)}条")
+        return True
+    except Exception as e:
+        try:
+            logger.warning(f"[异步存储][executemany] 失败，降级to_sql: {table_name}, {e}")
+        except Exception:
+            pass
+        return False
+
+
 def _write_mysql_async(df: pd.DataFrame, table_name: str, dtype_map: dict) -> None:
     """
     MySQL写入（在后台线程执行）。
+    【优化】优先 executemany 批量 INSERT，失败时降级到 to_sql。
     【修复】使用 engine.begin() 确保事务正确提交，避免长事务。
     【修复】添加死锁重试机制，遇到1213错误自动重试。
     【修复】自动添加缺失的列，避免表结构不一致导致写入失败。
@@ -2090,6 +2126,12 @@ def _write_mysql_async(df: pd.DataFrame, table_name: str, dtype_map: dict) -> No
             with engine.begin() as conn:
                 # 【新增】确保所有列都存在
                 _ensure_mysql_columns(conn, table_name, df, dtype_map)
+
+                # 【P0-A】优先 executemany 批量插入
+                if _write_mysql_executemany(df, table_name, dtype_map):
+                    return
+
+                # 降级：原有 to_sql 兜底
                 df.to_sql(table_name, con=conn, if_exists='append',
                           index=False, method='multi', dtype=dtype_map)
             logger.info(f"[异步存储] MySQL写入完成: {table_name}，{len(df)}条")
@@ -3482,18 +3524,13 @@ def deal_gp_works(loop_start):
     # ========== 阶段6：保存数据和计算大盘强度 ==========
     t6 = time.time()
 
-    # 计算并存储大盘强度，返回top30 code集合
-    top30_codes = culculate_gp_apqd_top30(df_now, df_prev, date_str, time_full, loop_start, is_auction, is_early_morning)
-
-    # 【优化】异步计算派生字段，不阻塞主流程（v2.0）
-    # 【问题1修复】提交前先copy隔离，避免异步线程与主线程并发读写同一DataFrame
-    # （主线程后续会 df_now.drop() 重绑定 + save_dataframe_async 序列化，pandas非线程安全）
-    try:
-        df_derived_snapshot = df_now.copy()
-        _async_calculate_derived(df_derived_snapshot, df_prev_main, top30_codes, time_full, sssj_table, date_str)
-        # 注意：df_now 保持原始数据，派生字段后续异步补充到Redis
-    except Exception as e:
-        logger.error(f"[{time_full}] 派生字段异步提交失败: {e}")
+    # 【P0-B】计算并存储大盘强度+前30榜单+派生字段（整体异步，主线程不等待）
+    # 返回 top30_codes 为 None（延迟1 tick，派生字段首tick consecutive_attacks为0，可接受）
+    top30_codes = culculate_gp_apqd_top30(
+        df_now, df_prev, date_str, time_full, loop_start,
+        is_auction, is_early_morning,
+        df_prev_main=df_prev_main, sssj_table=sssj_table
+    )
 
     # 【P1-B优化】异步保存包含主力净额、累计值和派生字段的数据
     # 【优化】检查表结构，缓存结果避免每tick查MySQL元数据
@@ -3555,18 +3592,10 @@ def deal_gp_works(loop_start):
                 f"主力{t5_elapsed:.1f}ms | 保存{t6_elapsed:.1f}ms")
 
 
-def culculate_gp_apqd_top30(df_now, df_prev, date_str, time_full, loop_start, is_auction=False, is_early_morning=False):
+def _culculate_gp_apqd_top30_internal(df_now, df_prev, date_str, time_full, loop_start, is_auction=False, is_early_morning=False):
     """
-    计算大盘强度（APQD）和涨幅/涨速前30榜单，并存储。
-
-    Args:
-        df_now (pd.DataFrame): 当前时刻数据。
-        df_prev (pd.DataFrame): 30秒前数据（可能为空）。
-        date_str (str): 日期字符串 YYYYMMDD。
-        time_full (str): 时间字符串 HH:MM:SS。
-        loop_start (datetime): 轮询开始时间。
-        is_auction (bool): 是否为集合竞价时段。
-        is_early_morning (bool): 是否为早盘9:30:00-9:30:15时段。
+    【P0-B 内部函数】计算大盘强度（APQD）和涨幅/涨速前30榜单，并存储。
+    原 culculate_gp_apqd_top30 的逻辑本体，由异步包装器调用。
     """
     # ---------- 列名标准化：将原始列名映射为统一名称 ----------
     rename_map = {}
@@ -3585,16 +3614,7 @@ def culculate_gp_apqd_top30(df_now, df_prev, date_str, time_full, loop_start, is
         raise ValueError(f"df_now 缺少必要列 {required_cols}，当前列：{df_now.columns.tolist()}")
 
     # ---------- 计算大盘强度 ----------
-    # 集合竞价期间也计算大盘强度（但可能不准确）
     stats_result = get_market_stats(df_now, df_prev)
-    # ========== 股票大盘涨跌差（累加器）==========
-    # 注意：累加器必须放在股票专属调用点，不能放进通用的 get_market_stats，
-    #      否则债券侧 deal_zq_works 调用同一函数时会污染 _stock_tick_diff。
-    # 【业务定义】tick 涨跌差 = 相对"上一tick"的即时强弱摆动：
-    #   本tick "相对上一tick上涨(min_up)" 的家数 > "相对上一tick下跌(min_down)" 的家数 -> +1，反之 -1。
-    #   必须用 min_up/min_down(tick级变化)，不能用 cur_up/cur_down(相对昨收的当日红绿盘家数)，
-    #   否则普跌/普涨日会单边一直 -1/+1 堆积，失去"tick摆动"意义。
-    #   首tick(df_prev为空)时 min_up=min_down=0，累加器不变(无上一tick可比)。
     global _stock_tick_diff
     _s_up = stats_result['min_up'].iloc[0] if 'min_up' in stats_result.columns else 0
     _s_down = stats_result['min_down'].iloc[0] if 'min_down' in stats_result.columns else 0
@@ -3605,11 +3625,9 @@ def culculate_gp_apqd_top30(df_now, df_prev, date_str, time_full, loop_start, is
     stats_result['tick_diff'] = _stock_tick_diff
     judge30 = judge_market_strength(stats_result)
     apqd_table = f"monitor_gp_apqd_{date_str}"
-
-    # 大盘平均涨幅
     judge30['avg_change_pct'] = round(df_now['change_pct'].mean(), 4)
 
-    # ---------- 计算大盘阶段（上升/下降/反弹/回落/震荡） ----------
+    # ---------- 计算大盘阶段 ----------
     try:
         phase, strength, momentum = _compute_phase_for_tick(
             engine, apqd_table,
@@ -3628,7 +3646,6 @@ def culculate_gp_apqd_top30(df_now, df_prev, date_str, time_full, loop_start, is
     save_dataframe_async(judge30, apqd_table, time_full, EXPIRE_SECONDS)
 
     # ---------- 计算前30榜单 ----------
-    # 集合竞价期间不计算前30榜单（因为没有前30秒数据）
     top30_codes = set()
     if is_auction:
         logger.info(f"[集合竞价] {time_full} 跳过前30榜单计算")
@@ -3639,17 +3656,38 @@ def culculate_gp_apqd_top30(df_now, df_prev, date_str, time_full, loop_start, is
             result_df = attack_conditions(top30_df, rank_name='stock', engine=engine, table_name=gp_top30_table)
             top30_codes = set(result_df['code'].astype(str).unique())
             save_dataframe_async(result_df, gp_top30_table, time_full, EXPIRE_SECONDS)
-            # 上攻排行 - 顶级游资+超级短线量化思路
             rank_result = redis_util.update_rank_redis(result_df, 'stock', date_str=date_str)
-            # 【新增】早盘标记
             if is_early_morning:
                 logger.info(f"[早盘] {time_full} 完成上攻排行计算（使用最早时间基准）")
-            # 收盘时保存到 MySQL
             if time_full == "15:00:00":
                 save_rank_to_mysql(rank_result, 'stock', date_str)
             industry_attack(top30_df, df_now, date_str, time_full)
 
     return top30_codes
+
+
+def culculate_gp_apqd_top30(df_now, df_prev, date_str, time_full, loop_start,
+                              is_auction=False, is_early_morning=False,
+                              df_prev_main=None, sssj_table=None):
+    """
+    【P0-B 异步包装器】将大盘强度+前30榜单+派生字段计算整体异步化。
+    主线程立即返回（top30_codes 延迟 1 tick，对派生字段的影响可接受）。
+    """
+    def _run_all():
+        try:
+            _top30_codes = _culculate_gp_apqd_top30_internal(
+                df_now, df_prev, date_str, time_full, loop_start, is_auction, is_early_morning
+            )
+            # 派生字段更新（top30_codes 延迟 1 tick，consecutive_attacks 首 tick 为 0）
+            try:
+                _async_calculate_derived(df_now, df_prev_main, _top30_codes, time_full, sssj_table, date_str)
+            except Exception as e:
+                logger.error(f"[{time_full}] [异步] 派生字段更新失败: {e}")
+        except Exception as e:
+            logger.error(f"[{time_full}] [异步] 大盘强度/top30计算失败: {e}")
+
+    _derived_executor.submit(_run_all)
+    return None  # 主线程不等待，立即继续
 
 def industry_attack(top30_df: pd.DataFrame, df_now: pd.DataFrame,
                     date_str: str, time_full: str):
