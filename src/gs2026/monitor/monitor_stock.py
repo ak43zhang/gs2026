@@ -2088,6 +2088,21 @@ def _write_mysql_executemany(df: pd.DataFrame, table_name: str, dtype_map: dict)
     try:
         # 替换 NaN 为 None（SQLAlchemy 无法处理 NaN）
         df_clean = df.where(pd.notnull(df), None)
+
+        # 【hotfix v1.3】过滤掉主键列为 None 的行（executemany 参数化查询要求 bind parameter 必须有值）
+        # to_sql(method='multi') 原版对此类行的处理方式不同，显式过滤避免 InvalidRequestError
+        key_cols = [c for c in ['code', 'stock_code'] if c in df_clean.columns]
+        before_len = len(df_clean)
+        if key_cols:
+            df_clean = df_clean.dropna(subset=key_cols)
+            dropped = before_len - len(df_clean)
+            if dropped > 0:
+                logger.warning(f"[异步存储][executemany] {table_name} 过滤掉 {dropped} 行（{key_cols} 为空）")
+
+        if df_clean.empty:
+            logger.warning(f"[异步存储][executemany] {table_name} 过滤后无数据可写")
+            return True  # 不算失败
+
         cols = list(df_clean.columns)
         placeholders = ', '.join([f':{c}' for c in cols])
         col_list = ', '.join([f'`{c}`' for c in cols])
