@@ -321,4 +321,5 @@ git checkout ee5f108 -- src/gs2026/monitor/monitor_stock.py
 | v1.1 | 2026-09-23 | **P0 已实施**：P0-A executemany + P0-B 异步 top30 + P0-C dtype_map 缓存 | AI Assistant |
 | v1.2 | 2026-09-23 | **Hotfix**：修复 P0-B 异步闭包捕获可变引用导致 `Length mismatch` 错误（copy 快照隔离） | AI Assistant |
 | v1.3 | 2026-09-23 | **Hotfix**：修复 executemany `code` bind parameter 为 None 报错（dropna 过滤无效行） | AI Assistant |
+| v1.4 | 2026-09-23 | **Hotfix**：`attack_conditions` 过滤后为空时跳过 `save_dataframe_async`，避免每 tick 空入库 warning | AI Assistant |
 | v1.2 | 2026-09-23 | **Hotfix**：修复 P0-B 异步闭包捕获可变引用导致 `Length mismatch` 错误（copy 快照隔离） | AI Assistant |
