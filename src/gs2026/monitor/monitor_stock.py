@@ -3672,15 +3672,20 @@ def culculate_gp_apqd_top30(df_now, df_prev, date_str, time_full, loop_start,
     """
     【P0-B 异步包装器】将大盘强度+前30榜单+派生字段计算整体异步化。
     主线程立即返回（top30_codes 延迟 1 tick，对派生字段的影响可接受）。
+    【修复】提交前 copy df_now/df_prev，避免主线程后续修改污染后台闭包。
     """
+    # 【关键】闭包捕获引用，必须在提交前 copy 隔离
+    _df_now_snapshot = df_now.copy()
+    _df_prev_snapshot = df_prev.copy() if df_prev is not None and not df_prev.empty else None
+
     def _run_all():
         try:
             _top30_codes = _culculate_gp_apqd_top30_internal(
-                df_now, df_prev, date_str, time_full, loop_start, is_auction, is_early_morning
+                _df_now_snapshot, _df_prev_snapshot, date_str, time_full, loop_start, is_auction, is_early_morning
             )
             # 派生字段更新（top30_codes 延迟 1 tick，consecutive_attacks 首 tick 为 0）
             try:
-                _async_calculate_derived(df_now, df_prev_main, _top30_codes, time_full, sssj_table, date_str)
+                _async_calculate_derived(_df_now_snapshot, df_prev_main, _top30_codes, time_full, sssj_table, date_str)
             except Exception as e:
                 logger.error(f"[{time_full}] [异步] 派生字段更新失败: {e}")
         except Exception as e:
