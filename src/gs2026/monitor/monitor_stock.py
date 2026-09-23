@@ -3669,13 +3669,15 @@ def _culculate_gp_apqd_top30_internal(df_now, df_prev, date_str, time_full, loop
         if not top30_df.empty:
             gp_top30_table = f"monitor_gp_top30_{date_str}"
             result_df = attack_conditions(top30_df, rank_name='stock', engine=engine, table_name=gp_top30_table)
-            top30_codes = set(result_df['code'].astype(str).unique())
-            save_dataframe_async(result_df, gp_top30_table, time_full, EXPIRE_SECONDS)
-            rank_result = redis_util.update_rank_redis(result_df, 'stock', date_str=date_str)
-            if is_early_morning:
-                logger.info(f"[早盘] {time_full} 完成上攻排行计算（使用最早时间基准）")
-            if time_full == "15:00:00":
-                save_rank_to_mysql(rank_result, 'stock', date_str)
+            if not result_df.empty:
+                top30_codes = set(result_df['code'].astype(str).unique())
+                save_dataframe_async(result_df, gp_top30_table, time_full, EXPIRE_SECONDS)
+                rank_result = redis_util.update_rank_redis(result_df, 'stock', date_str=date_str)
+                if time_full == "15:00:00":
+                    save_rank_to_mysql(rank_result, 'stock', date_str)
+            else:
+                top30_codes = set()
+                logger.info(f"[股票] {time_full} top30 过滤后无有效数据，跳过入库")
             industry_attack(top30_df, df_now, date_str, time_full)
 
     return top30_codes
