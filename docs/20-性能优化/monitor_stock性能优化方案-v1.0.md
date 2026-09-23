@@ -1,11 +1,11 @@
 # monitor_stock.py 性能优化方案
 
 > **文件**：`src/gs2026/monitor/monitor_stock.py`  
-> **版本**：v1.1（已实施）  
+> **版本**：v1.3（已实施 + hotfix）  
 > **实施日期**：2026-09-23  
-> **状态**：✅ P0 已实施，待验证  
+> **状态**：✅ P0 已实施 + v1.2/v1.3 hotfix，待验证  
 > **基准 commit**：`ee5f108`  
-> **实施后 commit**：`（待提交）`
+> **实施后 commit**：`107c419`
 
 ---
 
@@ -287,10 +287,24 @@ git checkout ee5f108 -- src/gs2026/monitor/monitor_stock.py
 | 修复 | `_df_now_snapshot = df_now.copy()`，后台线程改用快照 |
 | commit | `2cd6e5d` |
 
+### Hotfix v1.3（2026-09-23 14:17）— executemany bind parameter 修复
+
+**问题**：`_write_mysql_executemany` 运行时警告：`A value is required for bind parameter 'code'`，然后降级到 `to_sql`。executemany 的 SQLAlchemy 参数化查询要求每个 bind parameter 必须有值，但 `df.where(pd.notnull(df), None)` 把 `code` 列的 NaN 转为 None 后，含 None 的行导致 `InvalidRequestError`。
+
+**修复**：executemany 前 `dropna(subset=['code', 'stock_code'])` 过滤掉主键为空的行，并记录警告日志。降级到 to_sql 的兜底路径保留。
+
+| 项 | 内容 |
+|----|------|
+| 错误 | `InvalidRequestError: A value is required for bind parameter 'code'` |
+| 根因 | `df.where(notnull, None)` 将 code 列 NaN→None，executemany 参数化查询拒绝 None |
+| 修复 | `dropna(subset=key_cols)` 过滤无效行，降级 to_sql 保留 |
+| commit | `107c419` |
+
 ### 实施后验证检查清单
 
 - [ ] Tick 总计日志 ≤ 3000ms
 - [ ] 无 `Length mismatch` / `_run_all` 报错
+- [ ] 无 `executemany` 降级 warning（或仅偶尔出现，不影响功能）
 - [ ] MySQL 数据写入完整（行数正确，无缺失列）
 - [ ] Dashboard `[大盘数据]` 正常显示（无 NaN JSON 错误）
 - [ ] 上攻排行榜（TOP30）正常更新
@@ -305,4 +319,6 @@ git checkout ee5f108 -- src/gs2026/monitor/monitor_stock.py
 |------|------|----------|------|
 | v1.0 | 2026-09-23 | 初始版本：瓶颈定位 + P0/P1/P2 方案 + 影响评估 | AI Assistant |
 | v1.1 | 2026-09-23 | **P0 已实施**：P0-A executemany + P0-B 异步 top30 + P0-C dtype_map 缓存 | AI Assistant |
+| v1.2 | 2026-09-23 | **Hotfix**：修复 P0-B 异步闭包捕获可变引用导致 `Length mismatch` 错误（copy 快照隔离） | AI Assistant |
+| v1.3 | 2026-09-23 | **Hotfix**：修复 executemany `code` bind parameter 为 None 报错（dropna 过滤无效行） | AI Assistant |
 | v1.2 | 2026-09-23 | **Hotfix**：修复 P0-B 异步闭包捕获可变引用导致 `Length mismatch` 错误（copy 快照隔离） | AI Assistant |
