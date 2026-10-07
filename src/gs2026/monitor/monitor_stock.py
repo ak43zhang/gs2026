@@ -405,28 +405,37 @@ def _async_calculate_derived(df_now: pd.DataFrame, df_prev_main: pd.DataFrame,
 
 
 def _update_redis_with_derived(df: pd.DataFrame, sssj_table: str, time_full: str, date_str: str):
-    """更新Redis数据，补充派生字段"""
+    """更新Redis数据，补充派生字段（P1-C: iterrows→向量化）"""
     try:
-        # 派生字段列表（根据实际字段调整）
-        derived_cols = [
-            'attack_count_30s', 'continuous_attack', 'attack_strength',
-            'momentum_score', 'trend_direction'
-        ]
+        derived_cols = ['attack_count_30s', 'continuous_attack', 'attack_strength',
+                        'momentum_score', 'trend_direction']
 
-        # 构建更新数据
+        # 确定 code 列
+        code_col = 'stock_code' if 'stock_code' in df.columns else 'code'
+        if code_col not in df.columns:
+            return
+
+        # 向量化：一次 to_dict 替代 iterrows 嵌套循环
+        codes = df[code_col].astype(str)
+        valid_mask = codes.ne('') & codes.notna()
+        valid_codes = codes[valid_mask].tolist()
+        valid_rows = df.loc[valid_mask]
+
+        if valid_rows.empty:
+            return
+
+        # 转 dict: {row_idx: {col: val, ...}}
+        row_dict = valid_rows[derived_cols].to_dict('index')
+
+        # 构建 Redis mapping: {key: {col: val}}
         update_data = {}
-        for col in derived_cols:
-            if col in df.columns:
-                # 按code索引存储
-                for _, row in df.iterrows():
-                    code = row.get('stock_code') or row.get('code')
-                    if code:
-                        key = f"{sssj_table}:{time_full}:{code}"
-                        if key not in update_data:
-                            update_data[key] = {}
-                        update_data[key][col] = row[col]
+        for idx, code in zip(valid_rows.index, valid_codes):
+            redis_key = f"{sssj_table}:{time_full}:{code}"
+            row_vals = row_dict[idx]
+            # 只包含非空值
+            update_data[redis_key] = {col: val for col, val in row_vals.items()
+                                       if col in df.columns and pd.notna(val)}
 
-        # 批量更新Redis
         if update_data:
             redis_util.hmset_batch(update_data)
             logger.debug(f"[{time_full}] 已更新{len(update_data)}条派生字段到Redis")
