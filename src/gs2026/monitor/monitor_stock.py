@@ -77,13 +77,18 @@ except Exception as e:
 
 # ------------------------------
 # 配置参数
-BATCH_SIZE = 400          # 每批股票数量
-MAX_WORKERS = 13           # 并发线程数（可根据需要调整）
-INTERVAL = 3              # 轮询间隔（秒）
-EXPIRE_SECONDS = 64800    # 过期时间
-FETCH_TIMEOUT = 2.5       # 数据采集总超时（秒）- P1-A优化
-RETRY_TIMEOUT = 1.5       # 失败批次重试轮超时（秒）- 漏采重试方案(短于首轮,控制tick总耗时)
-WINDOW_SECONDS = 15
+from gs2026.monitor.constants import (
+    TickConfig, RedisConfig, Top30Filter, MainForceConfig,
+    RankWeight, MarketStrength, CleanConfig, StorageConfig, ZhaBanConfig
+)
+
+BATCH_SIZE = StorageConfig.BATCH_SIZE
+MAX_WORKERS = TickConfig.MAX_WORKERS
+INTERVAL = TickConfig.INTERVAL
+EXPIRE_SECONDS = RedisConfig.EXPIRE_SECONDS
+FETCH_TIMEOUT = TickConfig.FETCH_TIMEOUT
+RETRY_TIMEOUT = TickConfig.RETRY_TIMEOUT
+WINDOW_SECONDS = RedisConfig.WINDOW_SECONDS
 
 # 【A-2优化】本tick漏采股票列表（供峰值兜底按需使用）
 _missing_codes_this_tick: Set[str] = set()
@@ -4016,17 +4021,17 @@ def attack_conditions(top30_df: pd.DataFrame, rank_name: str = 'default',
 
     if rank_name == 'stock':
         result_df = result_df[
-            (result_df['amount_rank'] <= 500) &
-            (result_df['zf_30'] >= 0.2) &
-            (result_df['momentum'] >= 50) &
-            (result_df['total_score_rank'] <= 60)
+            (result_df['amount_rank'] <= Top30Filter.STOCK_AMOUNT_RANK_MAX) &
+            (result_df['zf_30'] >= Top30Filter.STOCK_ZF30_MIN) &
+            (result_df['momentum'] >= Top30Filter.STOCK_MOMENTUM_MIN) &
+            (result_df['total_score_rank'] <= Top30Filter.STOCK_SCORE_RANK_MAX)
         ]
     elif rank_name == 'bond':
         result_df = result_df[
-            (result_df['amount_rank'] <= 50) &
-            (result_df['zf_30'] >= 0.2) &
-            (result_df['momentum'] >= 50) &
-            (result_df['total_score_rank'] <= 10)
+            (result_df['amount_rank'] <= Top30Filter.BOND_AMOUNT_RANK_MAX) &
+            (result_df['zf_30'] >= Top30Filter.BOND_ZF30_MIN) &
+            (result_df['momentum'] >= Top30Filter.BOND_MOMENTUM_MIN) &
+            (result_df['total_score_rank'] <= Top30Filter.BOND_SCORE_RANK_MAX)
         ]
 
     # 计算区间次数（新方案：内存缓存 + 数据库宕机恢复）
