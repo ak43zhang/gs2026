@@ -1874,8 +1874,8 @@ _fetch_executor = ThreadPoolExecutor(max_workers=MAX_WORKERS, thread_name_prefix
 
 # ========== P1-B: 存储专用线程池 + dtype缓存 ==========
 _storage_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix='storage')
-_mysql_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix='mysql-store')
-_redis_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix='redis-store')
+_mysql_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix='mysql-store')
+_redis_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix='redis-store')
 _dtype_cache = {}
 _dtype_cache_lock = threading.Lock()
 
