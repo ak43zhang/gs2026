@@ -16,6 +16,71 @@ _last_window_start: Optional[str] = None
 _last_date: Optional[str] = None
 
 
+def get_window_counts_batch(codes, date: str, time_full: str,
+                             table_name: str = None, engine=None) -> dict:
+    """
+    【P1-B】批量获取区间次数。一次锁 + 一次 GROUP BY SQL，替代逐次调用 get_window_count。
+    返回 {code: count} 字典，count 为调用后的递增结果。
+    """
+    global _last_window_start, _last_date
+
+    window_start = _calculate_window_start(time_full)
+
+    # 跨区间检测（只做一次）
+    if _is_window_changed(date, window_start):
+        _clear_old_window_cache(date, window_start)
+
+    _last_window_start = window_start
+    _last_date = date
+
+    # 一次锁，处理全部 codes
+    with _cache_lock:
+        result = {}
+        cache_miss_codes = []
+
+        # 第一轮：批量查缓存
+        for code in codes:
+            key = (date, window_start, code)
+            if key in _window_count_cache:
+                _window_count_cache[key] += 1
+                result[code] = _window_count_cache[key]
+            else:
+                cache_miss_codes.append(code)
+
+        # 第二轮：cache miss 的从数据库批量重建
+        if cache_miss_codes and table_name and engine:
+            try:
+                codes_str = ", ".join(f"'{c}'" for c in cache_miss_codes)
+                query = f"""
+                    SELECT code, COUNT(*) as cnt
+                    FROM {table_name}
+                    WHERE code IN ({codes_str})
+                    AND time >= '{window_start}'
+                    AND time < '{time_full}'
+                    GROUP BY code
+                """
+                with engine.connect() as conn:
+                    rows = conn.execute(query).fetchall()
+                    db_counts = {row[0]: row[1] for row in rows}
+            except Exception:
+                db_counts = {}
+
+            for code in cache_miss_codes:
+                count = db_counts.get(code, 0)
+                key = (date, window_start, code)
+                _window_count_cache[key] = count + 1
+                result[code] = count + 1
+
+        # 第三轮：仍然 miss 的（无表/无引擎）设为 1
+        for code in cache_miss_codes:
+            if code not in result:
+                key = (date, window_start, code)
+                _window_count_cache[key] = 1
+                result[code] = 1
+
+    return result
+
+
 def get_window_count(code: str, date: str, current_time_str: str, 
                      table_name: str = None, engine = None) -> int:
     """

@@ -22,7 +22,7 @@ from gs2026.monitor.table_index_manager import add_index_on_first_write, auto_ad
 from gs2026.monitor.monitor_derived_fields import calculate_all_derived, DERIVED_FIELDS
 
 # ========== 区间次数缓存（统一模块）==========
-from gs2026.monitor.window_count_cache import get_window_count, _calculate_window_start
+from gs2026.monitor.window_count_cache import get_window_count, get_window_counts_batch, _calculate_window_start
 _window_count_enabled = True
 
 # ========== 向量化优化导入 ==========
@@ -4043,12 +4043,9 @@ def attack_conditions(top30_df: pd.DataFrame, rank_name: str = 'default',
 
                 codes = result_df['code'].astype(str).tolist()
 
-                # 使用统一模块计算区间次数（含宕机恢复）
-                window_counts = []
-                for code in codes:
-                    wc = get_window_count(code, date_str, time_full, table_name, engine)
-                    window_counts.append(wc)
-
+                # 【P1-B】批量计算区间次数（一次锁 + 一次GROUP BY SQL，替代逐次调用）
+                wc_dict = get_window_counts_batch(codes, date_str, time_full, table_name, engine)
+                window_counts = [wc_dict.get(c, 0) for c in codes]
                 result_df['window_count'] = window_counts
 
                 # 【新增】写入 Redis hash，供实时查询使用
