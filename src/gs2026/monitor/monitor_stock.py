@@ -412,8 +412,10 @@ def _async_calculate_derived(df_now: pd.DataFrame, df_prev_main: pd.DataFrame,
 def _update_redis_with_derived(df: pd.DataFrame, sssj_table: str, time_full: str, date_str: str):
     """更新Redis数据，补充派生字段（P1-C: iterrows→向量化）"""
     try:
-        derived_cols = ['attack_count_30s', 'continuous_attack', 'attack_strength',
-                        'momentum_score', 'trend_direction']
+        # 从 DERIVED_FIELDS 注册表动态派生列名（避免硬编码与注册表不同步）
+        derived_cols = [f['name'] for f in DERIVED_FIELDS if f['name'] in df.columns]
+        if not derived_cols:
+            return  # 没有派生字段可更新
 
         # 确定 code 列
         code_col = 'stock_code' if 'stock_code' in df.columns else 'code'
@@ -2102,12 +2104,15 @@ def _write_mysql_executemany(df: pd.DataFrame, table_name: str, dtype_map: dict)
     try:
         # 替换所有 NaN/NaT 为 None（SQLAlchemy 无法处理 NaN）
         # 注意：pd.notnull(df) 对 float64 NaN 有时不能完全覆盖，用 fillna 做兜底
+        # 替换所有 float NaN 为 None（pandas float64 列会自动把 None 转回 NaN，
+        # 所以必须先 astype(object)，再用 where 替换）
         df_clean = df.copy()
         for col in df_clean.columns:
-            if df_clean[col].dtype in ('float32', 'float64'):
-                df_clean[col] = df_clean[col].apply(lambda x: None if (isinstance(x, float) and (x != x)) else x)
-            elif hasattr(df_clean[col].dtype, 'numpy_dtype') and df_clean[col].dtype.numpy_dtype.kind == 'f':
-                df_clean[col] = df_clean[col].apply(lambda x: None if (isinstance(x, float) and (x != x)) else x)
+            dtype = df_clean[col].dtype
+            if dtype in ('float32', 'float64'):
+                df_clean[col] = df_clean[col].astype(object).where(pd.notna(df_clean[col]), None)
+            elif hasattr(dtype, 'numpy_dtype') and dtype.numpy_dtype.kind == 'f':
+                df_clean[col] = df_clean[col].astype(object).where(pd.notna(df_clean[col]), None)
 
         # 【hotfix v1.3】过滤掉主键列为 None 的行（executemany 参数化查询要求 bind parameter 必须有值）
         key_cols = [c for c in ['code', 'stock_code'] if c in df_clean.columns]
@@ -2165,8 +2170,13 @@ def _write_mysql_async(df: pd.DataFrame, table_name: str, dtype_map: dict) -> No
                 if _write_mysql_executemany(df, table_name, dtype_map):
                     return
 
-                # 降级：原有 to_sql 兜底
-                df.to_sql(table_name, con=conn, if_exists='append',
+                # 降级：原有 to_sql 兜底（先 sanitize NaN）
+                df_safe = df.copy()
+                for _col in df_safe.columns:
+                    _dt = df_safe[_col].dtype
+                    if _dt in ('float32', 'float64') or (hasattr(_dt, 'numpy_dtype') and _dt.numpy_dtype.kind == 'f'):
+                        df_safe[_col] = df_safe[_col].astype(object).where(pd.notna(df_safe[_col]), None)
+                df_safe.to_sql(table_name, con=conn, if_exists='append',
                           index=False, method='multi', dtype=dtype_map)
             logger.info(f"[异步存储] MySQL写入完成: {table_name}，{len(df)}条")
             return
@@ -3271,6 +3281,7 @@ def deal_gp_works(loop_start):
         # ========== 阶段1：数据采集 ==========
         t1 = time.time()
         df_now = fetch_all_concurrently(STOCK_CODES)
+        df_now['is_filled'] = 0  # 初始化：正常采集=0，漏采补齐=1（避免 NaN 入库）
         t1_elapsed = (time.time() - t1) * 1000
 
         if df_now.empty:

@@ -35,29 +35,26 @@ _redis_pool: Optional[redis.ConnectionPool] = None
 
 def _sanitize_nan(df: pd.DataFrame) -> pd.DataFrame:
     """
-    将 DataFrame 中所有 float NaN 替换为 None。
+    将 DataFrame 中所有 float NaN 替换为 None（对象类型），确保 to_dict/sql 不产生 NaN。
 
-    注意：pd.notnull(df) 在某些 pandas 版本/float64 列上不能完全覆盖 NaN，
-    所以用 x != x（NaN 是唯一不等于自身的值）做兜底。
+    关键：pandas float64 列会自动把 None 转回 NaN，
+    所以必须先转 object dtype，再做替换。
 
     Args:
         df: 输入 DataFrame
 
     Returns:
-        清洗后的 DataFrame（float NaN → None）
+        清洗后的 DataFrame（float NaN → None，dtype 转为 object）
     """
-    import math
     result = df.copy()
     for col in result.columns:
         dtype = result[col].dtype
         if dtype in ('float32', 'float64'):
-            result[col] = result[col].apply(
-                lambda x: None if (isinstance(x, float) and x != x) else x
-            )
+            # 先转 object，再用 where 替换 NaN 为 None
+            # astype(object) 阻止 pandas 把 None 重新转为 NaN
+            result[col] = result[col].astype(object).where(pd.notna(result[col]), None)
         elif hasattr(dtype, 'numpy_dtype') and dtype.numpy_dtype.kind == 'f':
-            result[col] = result[col].apply(
-                lambda x: None if (isinstance(x, float) and x != x) else x
-            )
+            result[col] = result[col].astype(object).where(pd.notna(result[col]), None)
     return result
 
 
