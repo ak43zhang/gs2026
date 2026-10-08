@@ -656,6 +656,36 @@ def _decode_if_bytes(value: Any) -> Any:
     return value
 
 
+def hmset_batch(data: Dict[str, Dict[str, Any]], expire_seconds: int = None) -> None:
+    """
+    批量写入 Redis Hash（替代已废弃的 hmset 命令）。
+
+    redis-py 5.x 中 hmset 已废弃，改用 pipeline.hset(key, mapping={...})。
+    用 pipeline 批量提交，减少网络往返。
+
+    Args:
+        data: {redis_key: {field: val, ...}, ...}
+        expire_seconds: 可选，设置 key 过期时间（秒）
+    """
+    client = _get_redis_client()
+    if not client or not data:
+        return
+
+    pipe = client.pipeline(transaction=False)
+    for key, field_dict in data.items():
+        if not field_dict:
+            continue
+        # 过滤 None 值（hset 不接受 None）
+        clean_fields = {k: v for k, v in field_dict.items() if v is not None}
+        if not clean_fields:
+            continue
+        # hset(key, mapping={...}) 替代已废弃的 hmset(key, {})
+        pipe.hset(key, mapping=clean_fields)
+        if expire_seconds:
+            pipe.expire(key, expire_seconds)
+    pipe.execute()
+
+
 def update_rank_redis(
     result_df: pd.DataFrame,
     rank_name: str = 'default',
