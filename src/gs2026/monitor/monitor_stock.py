@@ -2100,11 +2100,16 @@ def _write_mysql_executemany(df: pd.DataFrame, table_name: str, dtype_map: dict)
     返回 True 表示成功，False 表示失败（调用方应降级到 to_sql）。
     """
     try:
-        # 替换 NaN 为 None（SQLAlchemy 无法处理 NaN）
-        df_clean = df.where(pd.notnull(df), None)
+        # 替换所有 NaN/NaT 为 None（SQLAlchemy 无法处理 NaN）
+        # 注意：pd.notnull(df) 对 float64 NaN 有时不能完全覆盖，用 fillna 做兜底
+        df_clean = df.copy()
+        for col in df_clean.columns:
+            if df_clean[col].dtype in ('float32', 'float64'):
+                df_clean[col] = df_clean[col].apply(lambda x: None if (isinstance(x, float) and (x != x)) else x)
+            elif hasattr(df_clean[col].dtype, 'numpy_dtype') and df_clean[col].dtype.numpy_dtype.kind == 'f':
+                df_clean[col] = df_clean[col].apply(lambda x: None if (isinstance(x, float) and (x != x)) else x)
 
         # 【hotfix v1.3】过滤掉主键列为 None 的行（executemany 参数化查询要求 bind parameter 必须有值）
-        # to_sql(method='multi') 原版对此类行的处理方式不同，显式过滤避免 InvalidRequestError
         key_cols = [c for c in ['code', 'stock_code'] if c in df_clean.columns]
         before_len = len(df_clean)
         if key_cols:

@@ -30,6 +30,37 @@ MAX_SAVE_TIMESTAMPS = 60000
 _redis_client: Optional[redis.Redis] = None
 _redis_pool: Optional[redis.ConnectionPool] = None
 
+
+# ==================== NaN 清洗工具 ====================
+
+def _sanitize_nan(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    将 DataFrame 中所有 float NaN 替换为 None。
+
+    注意：pd.notnull(df) 在某些 pandas 版本/float64 列上不能完全覆盖 NaN，
+    所以用 x != x（NaN 是唯一不等于自身的值）做兜底。
+
+    Args:
+        df: 输入 DataFrame
+
+    Returns:
+        清洗后的 DataFrame（float NaN → None）
+    """
+    import math
+    result = df.copy()
+    for col in result.columns:
+        dtype = result[col].dtype
+        if dtype in ('float32', 'float64'):
+            result[col] = result[col].apply(
+                lambda x: None if (isinstance(x, float) and x != x) else x
+            )
+        elif hasattr(dtype, 'numpy_dtype') and dtype.numpy_dtype.kind == 'f':
+            result[col] = result[col].apply(
+                lambda x: None if (isinstance(x, float) and x != x) else x
+            )
+    return result
+
+
 # ==================== 上攻排行配置 ====================
 # Redis Key 前缀
 KEY_PREFIX_ATTACK = "attack_rank"
@@ -178,8 +209,8 @@ def save_dataframe_to_redis(
     """
     client = _get_redis_client()
     # 【修复】NaN 不是合法 JSON，to_json 会原样输出 "NaN" 导致 json.loads 解析失败。
-    # 把 NaN 替换为 None，序列化后变成 null。
-    df_clean = df.where(pd.notnull(df), None)
+    # 用 _sanitize_nan 替换所有 float NaN → None，序列化后变成 null。
+    df_clean = _sanitize_nan(df)
     data_json = df_clean.to_json(orient='records', force_ascii=False)
 
     key = f"{table_name}:{time_full}"
@@ -225,7 +256,8 @@ def save_dataframe_to_redis_dict(df: pd.DataFrame, table_name: str) -> None:
     """
     client = _get_redis_client()
     # 【修复】NaN 不是合法 JSON，to_json 会原样输出 "NaN" 导致 json.loads 解析失败。
-    df_clean = df.where(pd.notnull(df), None)
+    # 用 _sanitize_nan 替换所有 float NaN → None，序列化后变成 null。
+    df_clean = _sanitize_nan(df)
     data_json = df_clean.to_json(orient='records', force_ascii=False)
     client.set(table_name, data_json)
 
