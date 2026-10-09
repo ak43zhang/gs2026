@@ -81,33 +81,53 @@ def _watchdog_thread(engine, check_interval=60):
     
     - processing 超时 → 重置为 pending（等待Phase 1重新分析）
     - correlating 超时 → 重置为 analyzed（等待Phase 2重新归类）
+    
+    【锁冲突修复】原方案直接用 UPDATE 扫全表，与 Phase 1 的行锁争抢导致 1205 超时。
+    修复：先 SELECT ... FOR UPDATE SKIP LOCKED 取出超时记录 ID（跳过 Phase 1 正在处理的锁行），
+    再按主键批量 UPDATE——两阶段无重叠，彻底消除锁竞争。
     """
     TIMEOUT_MINUTES = 30
-    
+
     while not _should_exit:
         try:
-            sql = text("""
-                UPDATE stock_anomaly 
-                SET ai_status = CASE 
-                    WHEN ai_status = 'processing' THEN 'pending'
-                    WHEN ai_status = 'correlating' THEN 'analyzed'
-                END,
-                forecast_note = CONCAT(IFNULL(forecast_note,''), ' [超时重置]')
-                WHERE ai_status IN ('processing', 'correlating')
-                  AND ai_started_at < DATE_SUB(NOW(), INTERVAL :timeout MINUTE)
-            """)
             with engine.connect() as conn:
-                conn.execute(text("SET innodb_lock_wait_timeout = 5"))
-                result = conn.execute(sql, {'timeout': TIMEOUT_MINUTES})
+                # 第一步：找出超时记录 ID，SKIP LOCKED 跳过 Phase 1 正在处理的锁行
+                select_sql = text("""
+                    SELECT id FROM stock_anomaly 
+                    WHERE ai_status IN ('processing', 'correlating')
+                      AND ai_started_at < DATE_SUB(NOW(), INTERVAL :timeout MINUTE)
+                    FOR UPDATE SKIP LOCKED
+                """)
+                result = conn.execute(select_sql, {'timeout': TIMEOUT_MINUTES})
+                timeout_ids = [row[0] for row in result.fetchall()]
+
+                if not timeout_ids:
+                    conn.commit()  # 释放 SELECT 的 MVCC 快照
+                    time.sleep(check_interval)
+                    continue
+
+                # 第二步：按主键批量更新（只碰我们选中的 ID，不与 Phase 1 争抢）
+                update_sql = text("""
+                    UPDATE stock_anomaly 
+                    SET ai_status = CASE 
+                            WHEN ai_status = 'processing' THEN 'pending'
+                            WHEN ai_status = 'correlating' THEN 'analyzed'
+                        END,
+                        forecast_note = CONCAT(IFNULL(forecast_note,''), ' [超时重置]')
+                    WHERE id IN :ids
+                """)
+                result = conn.execute(update_sql, {'ids': tuple(timeout_ids)})
                 conn.commit()
+
                 if result.rowcount > 0:
                     logger.warning(f"[守护线程] 重置 {result.rowcount} 条超时记录(>{TIMEOUT_MINUTES}分钟)")
+
         except Exception as e:
             if '1205' in str(e):
                 logger.debug(f"[守护线程] 锁等待超时，下次重试")
             else:
                 logger.error(f"[守护线程] 异常: {e}")
-        
+
         time.sleep(check_interval)
 
 
