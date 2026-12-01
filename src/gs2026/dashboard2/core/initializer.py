@@ -1,4 +1,4 @@
-"""
+﻿"""
 初始化管理器 - 统一管理启动任务
 - Redis连接
 - 缓存预热
@@ -88,6 +88,51 @@ class Initializer:
             return False
     
     @classmethod
+    def init_scheduler_service(cls, app) -> bool:
+        """初始化定时任务调度中心
+        
+        1. 创建 ProcessManager / ProcessScanner / HeartbeatScanner / AlertManager
+        2. 从 MySQL sys_scheduler_task 加载任务配置
+        3. 启动自检：清理孤儿PID → 全量查重 → 启动未运行的任务
+        4. 注册 APScheduler cron 定时任务
+        5. 启动 HeartbeatScanner 看门狗（每15秒扫描进程存活）
+        """
+        try:
+            from gs2026.dashboard2.services.scheduler_service import SchedulerCenter
+            from gs2026.dashboard2.services.task_event_log import log_task_event
+            
+            # 获取数据库会话工厂
+            db_session_maker = None
+            try:
+                from gs2026.dashboard2.extensions import get_db_session
+                db_session_maker = get_db_session
+            except Exception:
+                # fallback: 直接用 create_engine
+                from sqlalchemy import create_engine
+                from gs2026.dashboard2.config import Config
+                engine = create_engine(Config.SQLALCHEMY_DATABASE_URI, pool_recycle=3600)
+                from sqlalchemy.orm import sessionmaker
+                db_session_maker = sessionmaker(bind=engine)
+            
+            # 获取Redis
+            redis_client = None
+            try:
+                from gs2026.utils.redis_util import _get_redis_client
+                redis_client = _get_redis_client()
+            except Exception:
+                pass
+            
+            service = SchedulerCenter(app, db_session_maker, redis_client)
+            with app.app_context():
+                service.init_all()
+            
+            logger.info("✓ 定时任务调度中心已初始化")
+            return True
+        except Exception as e:
+            logger.error(f"✗ 定时任务调度中心初始化失败: {e}")
+            return False
+    
+    @classmethod
     def run_all(cls, app) -> Dict[str, Any]:
         """
         执行所有初始化任务
@@ -104,10 +149,13 @@ class Initializer:
             'redis_dicts': cls.init_redis_dicts(app),
             'cache': cls.init_cache(app),
             'scheduler': cls.init_scheduler(app),
+            'scheduler_service': cls.init_scheduler_service(app),
         }
         
         logger.info("=" * 60)
-        logger.info(f"初始化完成: Redis={results['redis']}, Dicts={results['redis_dicts']}, Scheduler={results['scheduler']}")
+        logger.info(f"初始化完成: Redis={results['redis']}, Dicts={results['redis_dicts']}, "
+                    f"Scheduler={results['scheduler']}, SchedulerService={results['scheduler_service']}")
         logger.info("=" * 60)
         
         return results
+

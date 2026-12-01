@@ -9603,6 +9603,208 @@
         </div>
     </div>
 
+    <!-- ==================== 定时任务调度中心 ==================== -->
+    <div id="scheduler-section" class="panel" style="margin-top:24px">
+        <div class="panel-header">
+            <h2>⏱ 定时任务调度中心</h2>
+            <div>
+                <span id="scheduler-health" class="health-badge">检查中...</span>
+                <button class="btn btn-sm" onclick="loadSchedulerTasks()">🔄 刷新</button>
+            </div>
+        </div>
+
+        <div class="scheduler-tabs">
+            <button class="tab-btn active" onclick="switchSchedulerTab('collection', this)">📥 采集程序</button>
+            <button class="tab-btn" onclick="switchSchedulerTab('analysis', this)">🔬 分析程序</button>
+        </div>
+
+        <div id="tab-collection" class="tab-content">
+            <table class="scheduler-table">
+                <thead>
+                    <tr><th>任务</th><th>调度</th><th>内存</th><th>状态</th><th>启用</th><th>操作</th></tr>
+                </thead>
+                <tbody id="scheduler-collection-body">
+                    <tr><td colspan="6" class="loading">加载中...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div id="tab-analysis" class="tab-content" style="display:none">
+            <table class="scheduler-table">
+                <thead>
+                    <tr><th>任务</th><th>调度</th><th>内存</th><th>状态</th><th>启用</th><th>操作</th></tr>
+                </thead>
+                <tbody id="scheduler-analysis-body">
+                    <tr><td colspan="6" class="loading">加载中...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 崩溃日志面板 -->
+        <div id="crash-panel" style="margin-top:20px; display:none">
+            <h3>📋 最近崩溃记录 <button class="btn btn-xs" onclick="loadCrashes()">刷新</button></h3>
+            <div id="crash-list" class="crash-list"></div>
+        </div>
+
+        <!-- 日志查看弹窗 -->
+        <div id="log-modal" class="modal" style="display:none">
+            <div class="modal-content">
+                <span class="modal-close" onclick="closeLogModal()">×</span>
+                <h3 id="log-modal-title">任务日志</h3>
+                <pre id="log-modal-content"></pre>
+            </div>
+        </div>
+    </div>
+
+    <style>
+    .scheduler-tabs { margin: 12px 0; border-bottom: 1px solid #333; }
+    .tab-btn { background:none; border:none; color:#888; padding:8px 16px; cursor:pointer; font-size:14px; border-bottom:2px solid transparent; }
+    .tab-btn.active { color:#e0e0e0; border-bottom-color:#4caf50; }
+    .tab-content { margin-top:8px; }
+    .scheduler-table { width:100%; border-collapse:collapse; }
+    .scheduler-table th, .scheduler-table td { padding:8px 12px; border:1px solid #2a2a4a; text-align:left; color:#ccc; font-size:13px; }
+    .scheduler-table th { background:#1a1a2e; color:#e0e0e0; }
+    .health-badge { padding:4px 12px; border-radius:12px; font-size:12px; margin-right:8px; }
+    .health-badge.healthy { background:#1b5e20; color:#4caf50; }
+    .health-badge.unhealthy { background:#b71c1c; color:#f44336; }
+    .status-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+    .status-dot.running { background:#4caf50; box-shadow:0 0 6px #4caf50; }
+    .status-dot.stopped { background:#f44336; }
+    .crash-list { background:#111; border:1px solid #b71c1c; border-radius:4px; padding:12px; max-height:300px; overflow:auto; }
+    .crash-item { border-bottom:1px solid #333; padding:8px 0; color:#ff8a80; font-size:12px; }
+    .modal { position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:999; display:flex; align-items:center; justify-content:center; }
+    .modal-content { background:#1a1a2e; border:1px solid #444; border-radius:8px; padding:20px; width:80%; max-width:800px; max-height:80vh; overflow:auto; }
+    .modal-content pre { color:#0f0; font-size:12px; white-space:pre-wrap; max-height:50vh; overflow:auto; }
+    .modal-close { float:right; cursor:pointer; font-size:20px; color:#888; }
+    .loading { text-align:center; color:#666; padding:20px; }
+    </style>
+
+    <script>
+    // ==================== 调度中心前端逻辑 ====================
+
+    function switchSchedulerTab(category, btn) {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+        btn.classList.add('active');
+        document.getElementById('tab-' + category).style.display = 'block';
+    }
+
+    function renderTaskRows(tasks, containerId) {
+        const tbody = document.getElementById(containerId);
+        const cat = containerId.includes('collection') ? 'collection' : 'analysis';
+        const catTasks = tasks.filter(t => t.category === cat);
+
+        if (catTasks.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#666;padding:20px">该分类下暂无任务</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = catTasks.map(t => `
+            <tr>
+                <td><strong>${t.name}</strong><br><small style="color:#888">${t.description || ''}</small></td>
+                <td><code>${t.schedule || '—'}</code></td>
+                <td>${t.memory_mb ? t.memory_mb + ' MB' : '—'}</td>
+                <td><span class="status-dot ${t.running ? 'running' : 'stopped'}"></span>${t.running ? '运行中' : '已停止'}</td>
+                <td>
+                    <label class="switch">
+                        <input type="checkbox" ${t.enabled ? 'checked' : ''} onchange="toggleTask('${t.id}', this.checked)">
+                        <span class="slider"></span>
+                    </label>
+                </td>
+                <td>
+                    <button class="btn btn-xs" onclick="restartTask('${t.id}')">🔄 重启</button>
+                    <button class="btn btn-xs" onclick="showTaskLogs('${t.id}')">📋 日志</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    async function loadSchedulerTasks() {
+        try {
+            const r = await fetch('/api/scheduler/tasks');
+            const d = await r.json();
+            if (!d.success) { console.error('加载任务失败:', d.error); return; }
+
+            renderTaskRows(d.tasks, 'scheduler-collection-body');
+            renderTaskRows(d.tasks, 'scheduler-analysis-body');
+
+            // 健康状态
+            const hr = await fetch('/api/scheduler/health');
+            const hd = await hr.json();
+            const badge = document.getElementById('scheduler-health');
+            if (hd.success && hd.health.all_healthy) {
+                badge.textContent = '✅ 全部正常 (' + hd.health.running + '/' + hd.health.enabled + ')';
+                badge.className = 'health-badge healthy';
+            } else {
+                const dead = hd.health ? hd.health.dead_or_stopped : '?';
+                badge.textContent = '⚠️ ' + dead + '个任务异常';
+                badge.className = 'health-badge unhealthy';
+            }
+
+            loadCrashes();
+        } catch(e) { console.error('加载任务失败:', e); }
+    }
+
+    async function toggleTask(taskId, enabled) {
+        const r = await fetch('/api/scheduler/toggle', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({task_id: taskId, enabled})
+        });
+        const d = await r.json();
+        if (d.success) {
+            showToast((enabled ? '✅ 已开启' : '⏹️ 已关闭') + ': ' + taskId);
+            setTimeout(loadSchedulerTasks, 2000);
+        } else {
+            showToast('❌ ' + (d.error || '操作失败'));
+        }
+    }
+
+    async function restartTask(taskId) {
+        if (!confirm('确认重启 ' + taskId + ' ？')) return;
+        const r = await fetch('/api/scheduler/restart', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({task_id: taskId})
+        });
+        const d = await r.json();
+        if (d.success) { showToast('✅ ' + taskId + ' 已重启'); setTimeout(loadSchedulerTasks, 3000); }
+        else { showToast('❌ ' + (d.error || '重启失败')); }
+    }
+
+    async function showTaskLogs(taskId) {
+        const r = await fetch('/api/scheduler/logs/' + taskId);
+        const d = await r.json();
+        document.getElementById('log-modal-title').textContent = '📋 ' + taskId + ' 日志';
+        document.getElementById('log-modal-content').textContent = (d.logs || []).join('\\n');
+        document.getElementById('log-modal').style.display = 'flex';
+    }
+
+    function closeLogModal() { document.getElementById('log-modal').style.display = 'none'; }
+
+    async function loadCrashes() {
+        try {
+            const r = await fetch('/api/scheduler/crashes');
+            const d = await r.json();
+            const panel = document.getElementById('crash-panel');
+            const list = document.getElementById('crash-list');
+            if (!d.crashes || d.crashes.length === 0) { panel.style.display = 'none'; return; }
+            panel.style.display = 'block';
+            list.innerHTML = d.crashes.map(c => `
+                <div class="crash-item">
+                    <strong>${c.task_id}</strong> — ${c.crash_type} (exit_code=${c.exit_code})<br>
+                    <small>${c.created_at || ''} ${c.elapsed_seconds ? '| 运行'+Math.round(c.elapsed_seconds)+'s后' : ''}</small>
+                    ${c.last_log_lines ? '<pre style="color:#ff8a80;margin-top:4px;font-size:11px">' + c.last_log_lines.slice(-5).join('\\n') + '</pre>' : ''}
+                </div>
+            `).join('');
+        } catch(e) { console.error('加载崩溃记录失败:', e); }
+    }
+
+    // 页面加载后启动轮询
+    loadSchedulerTasks();
+    setInterval(loadSchedulerTasks, 30000);
+    </script>
+
     <script src="{{ url_for('static', filename='js/perf-monitor.js') }}"></script>
     <script src="{{ url_for('static', filename='js/sound-effects.js') }}"></script>
     <script>

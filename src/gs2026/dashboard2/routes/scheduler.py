@@ -1,468 +1,206 @@
 """
 Dashboard2 调度中心 API 路由
-提供任务管理、执行记录、调度链等接口
+
+新增（进程管理）：
+  GET  /api/scheduler/tasks          — 任务列表+运行状态
+  POST /api/scheduler/toggle         — 开关任务
+  POST /api/scheduler/restart        — 重启任务
+  GET  /api/scheduler/logs/<id>      — 查看任务日志
+  GET  /api/scheduler/health         — 健康检查
+  GET  /api/scheduler/crashes        — 崩溃记录
+  GET  /api/scheduler/alerts         — 最近告警
+
+保留（APScheduler 兼容）：
+  GET  /api/scheduler/jobs           — 任务列表
+  GET  /api/scheduler/status         — 调度器状态
+  ...
 """
 
 from flask import Blueprint, request, jsonify, Response
 from datetime import datetime
 import json
+import logging
 
-from gs2026.dashboard2.services.scheduler_service import scheduler_service
-from gs2026.utils import log_util
-
-logger = log_util.setup_logger(__name__)
+logger = logging.getLogger('dashboard2.scheduler')
 
 scheduler_bp = Blueprint('scheduler', __name__, url_prefix='/api/scheduler')
 
 
-def _convert_datetimes(obj):
-    """递归转换所有datetime为字符串"""
-    if isinstance(obj, datetime):
-        return obj.strftime('%Y-%m-%dT%H:%M:%S+08:00')
-    elif isinstance(obj, dict):
-        return {k: _convert_datetimes(v) for k, v in obj.items()}
-    elif isinstance(obj, list):
-        return [_convert_datetimes(item) for item in obj]
-    return obj
+def _get_scheduler():
+    """从 app.config 获取调度中心实例"""
+    from flask import current_app
+    return current_app.config.get('SCHEDULER', {})
 
 
 def _json_response(data, status_code=200):
-    """自定义JSON响应，处理datetime格式"""
-    # 先递归转换所有datetime为带+08:00时区的字符串
-    converted_data = _convert_datetimes(data)
+    """统一JSON响应（处理datetime序列化）"""
+    def _convert(obj):
+        if isinstance(obj, datetime):
+            return obj.strftime('%Y-%m-%dT%H:%M:%S+08:00')
+        elif isinstance(obj, dict):
+            return {k: _convert(v) for k, v in obj.items()}
+        elif isinstance(obj, list):
+            return [_convert(i) for i in obj]
+        return obj
     return Response(
-        json.dumps(converted_data, ensure_ascii=False),
+        json.dumps(_convert(data), ensure_ascii=False),
         status=status_code,
         mimetype='application/json'
     )
 
 
-# ========== 任务管理 API ==========
+# ================================================================
+# 新增：进程管理 API
+# ================================================================
 
-@scheduler_bp.route('/jobs', methods=['GET'])
-def list_jobs():
-    """获取调度任务列表"""
+@scheduler_bp.route('/tasks', methods=['GET'])
+def list_tasks():
+    """查询所有任务列表+运行状态"""
+    sched = _get_scheduler()
+    service = sched.get('service')
+    
+    if not service:
+        return jsonify({'success': False, 'error': '调度中心未初始化'}), 503
+    
+    tasks = service.get_all_tasks_status()
+    return jsonify({'success': True, 'tasks': tasks, 'count': len(tasks)})
+
+
+@scheduler_bp.route('/toggle', methods=['POST'])
+def toggle_task():
+    """开关任务（前端开关触发）"""
+    data = request.get_json() or {}
+    task_id = data.get('task_id')
+    enabled = data.get('enabled')
+    
+    if not task_id or enabled is None:
+        return jsonify({'success': False, 'error': '缺少 task_id 或 enabled'}), 400
+    
+    sched = _get_scheduler()
+    service = sched.get('service')
+    if not service:
+        return jsonify({'success': False, 'error': '调度中心未初始化'}), 503
+    
+    result = service.toggle_task(task_id, enabled)
+    status_code = 200 if result['success'] else 404
+    return jsonify(result), status_code
+
+
+@scheduler_bp.route('/restart', methods=['POST'])
+def restart_task():
+    """手动重启任务"""
+    data = request.get_json() or {}
+    task_id = data.get('task_id')
+    
+    if not task_id:
+        return jsonify({'success': False, 'error': '缺少 task_id'}), 400
+    
+    sched = _get_scheduler()
+    service = sched.get('service')
+    if not service:
+        return jsonify({'success': False, 'error': '调度中心未初始化'}), 503
+    
+    result = service.restart_task(task_id)
+    status_code = 200 if result['success'] else 404
+    return jsonify(result), status_code
+
+
+@scheduler_bp.route('/logs/<task_id>', methods=['GET'])
+def get_task_logs(task_id):
+    """查看任务最近日志"""
+    sched = _get_scheduler()
+    process_mgr = sched.get('process_mgr')
+    
+    lines = []
+    if process_mgr:
+        lines = process_mgr._tail_log(task_id, 200)
+    
+    return jsonify({'success': True, 'logs': lines, 'task_id': task_id})
+
+
+@scheduler_bp.route('/health', methods=['GET'])
+def scheduler_health():
+    """调度器健康检查"""
+    sched = _get_scheduler()
+    service = sched.get('service')
+    
+    if not service:
+        return jsonify({'success': False, 'error': '调度中心未初始化'}), 503
+    
+    health = service.get_health()
+    return jsonify({'success': True, 'health': health})
+
+
+@scheduler_bp.route('/crashes', methods=['GET'])
+def list_crashes():
+    """查询崩溃记录"""
     try:
-        filters = {}
-        job_type = request.args.get('job_type')
-        status = request.args.get('status')
-
-        if job_type:
-            filters['job_type'] = job_type
-        if status:
-            filters['status'] = status
-
-        jobs = scheduler_service.get_jobs(filters if filters else None)
-
-        # 解析JSON字段并格式化时间
-        for job in jobs:
-            for field in ['job_config', 'trigger_config', 'next_job_ids']:
-                if job.get(field) and isinstance(job[field], str):
-                    try:
-                        job[field] = json.loads(job[field])
-                    except:
-                        pass
-            # 格式化时间字段
-            for time_field in ['last_run_time', 'created_at', 'updated_at']:
-                if job.get(time_field):
-                    job[time_field] = _format_datetime(job[time_field])
-
-        return jsonify({
-            'code': 200,
-            'message': 'success',
-            'data': {
-                'jobs': jobs,
-                'total': len(jobs)
-            }
-        })
+        from gs2026.dashboard2.services.task_event_log import get_recent_crashes
+        crashes = get_recent_crashes(limit=50)
+        return jsonify({'success': True, 'crashes': crashes})
     except Exception as e:
-        logger.error(f"Failed to list jobs: {e}")
-        return jsonify({'code': 500, 'message': str(e)}), 500
+        return jsonify({'success': True, 'crashes': [], 'error': str(e)})
 
 
-@scheduler_bp.route('/jobs', methods=['POST'])
-def create_job():
-    """创建调度任务"""
-    try:
-        data = request.get_json()
-        
-        # 验证必填字段
-        required_fields = ['job_id', 'job_name', 'job_type', 'job_config', 'trigger_type', 'trigger_config']
-        for field in required_fields:
-            if field not in data:
-                return jsonify({'code': 400, 'message': f'Missing required field: {field}'}), 400
-        
-        # 设置默认值
-        if 'status' not in data:
-            data['status'] = 'enabled'
-        if 'created_by' not in data:
-            data['created_by'] = 'system'
-        
-        job_id = scheduler_service.add_job(data)
-        
-        return jsonify({
-            'code': 200,
-            'message': 'Job created successfully',
-            'data': {'job_id': job_id}
-        })
-    except Exception as e:
-        logger.error(f"Failed to create job: {e}")
-        return jsonify({'code': 500, 'message': str(e)}), 500
+@scheduler_bp.route('/alerts', methods=['GET'])
+def list_alerts():
+    """最近告警"""
+    sched = _get_scheduler()
+    alert_mgr = sched.get('alert_mgr')
+    
+    alerts = []
+    if alert_mgr:
+        alerts = alert_mgr.get_recent_alerts(limit=50)
+    
+    return jsonify({'success': True, 'alerts': alerts})
 
 
-@scheduler_bp.route('/jobs/<job_id>', methods=['GET'])
-def get_job(job_id):
-    """获取任务详情"""
-    try:
-        job = scheduler_service.get_job(job_id)
-        
-        if not job:
-            return jsonify({'code': 404, 'message': 'Job not found'}), 404
-        
-        # 解析JSON字段
-        for field in ['job_config', 'trigger_config', 'next_job_ids']:
-            if job.get(field) and isinstance(job[field], str):
-                try:
-                    job[field] = json.loads(job[field])
-                except:
-                    pass
-        
-        return jsonify({
-            'code': 200,
-            'message': 'success',
-            'data': job
-        })
-    except Exception as e:
-        logger.error(f"Failed to get job: {e}")
-        return jsonify({'code': 500, 'message': str(e)}), 500
-
-
-@scheduler_bp.route('/jobs/<job_id>', methods=['PUT'])
-def update_job(job_id):
-    """更新调度任务"""
-    try:
-        data = request.get_json()
-        
-        # 不允许修改job_id
-        if 'job_id' in data:
-            del data['job_id']
-        
-        scheduler_service.update_job(job_id, data)
-        
-        return jsonify({
-            'code': 200,
-            'message': 'Job updated successfully',
-            'data': {'job_id': job_id}
-        })
-    except Exception as e:
-        logger.error(f"Failed to update job: {e}")
-        return jsonify({'code': 500, 'message': str(e)}), 500
-
-
-@scheduler_bp.route('/jobs/<job_id>', methods=['DELETE'])
-def delete_job(job_id):
-    """删除调度任务"""
-    try:
-        scheduler_service.remove_job(job_id)
-        
-        return jsonify({
-            'code': 200,
-            'message': 'Job deleted successfully',
-            'data': {'job_id': job_id}
-        })
-    except Exception as e:
-        logger.error(f"Failed to delete job: {e}")
-        return jsonify({'code': 500, 'message': str(e)}), 500
-
-
-@scheduler_bp.route('/jobs/<job_id>/toggle', methods=['POST'])
-def toggle_job(job_id):
-    """启用/禁用任务"""
-    try:
-        data = request.get_json() or {}
-        enabled = data.get('enabled', True)
-        
-        scheduler_service.toggle_job(job_id, enabled)
-        
-        return jsonify({
-            'code': 200,
-            'message': f"Job {'enabled' if enabled else 'disabled'} successfully",
-            'data': {'job_id': job_id, 'enabled': enabled}
-        })
-    except Exception as e:
-        logger.error(f"Failed to toggle job: {e}")
-        return jsonify({'code': 500, 'message': str(e)}), 500
-
-
-@scheduler_bp.route('/jobs/<job_id>/run', methods=['POST'])
-def run_job_now(job_id):
-    """立即执行任务（支持参数传递）"""
-    try:
-        data = request.get_json() or {}
-        params = data.get('params', {})
-
-        # 使用新的带参数执行方法
-        execution_id = scheduler_service.execute_job_now(job_id, params)
-
-        return _json_response({
-            'code': 200,
-            'message': 'Job started successfully',
-            'data': {
-                'job_id': job_id,
-                'execution_id': execution_id,
-                'status': 'running'
-            }
-        })
-    except Exception as e:
-        logger.error(f"Failed to run job: {e}")
-        return _json_response({'code': 500, 'message': str(e)}, 500)
-
-
-# ========== 执行记录 API ==========
-
-def _format_datetime(dt):
-    """将datetime格式化为带时区的ISO格式（北京时间）"""
-    if dt is None:
-        return None
-    if isinstance(dt, str):
-        # 如果已经是字符串，检查是否包含时区信息
-        if '+08:00' in dt or 'Z' in dt:
-            return dt
-        # 如果是GMT格式（如 "Tue, 31 Mar 2026 22:46:09 GMT"），转换为ISO格式
-        if 'GMT' in dt:
-            try:
-                from datetime import datetime
-                # 解析GMT格式
-                dt_obj = datetime.strptime(dt, '%a, %d %b %Y %H:%M:%S GMT')
-                return dt_obj.strftime('%Y-%m-%dT%H:%M:%S+08:00')
-            except:
-                pass
-        return dt
-    # 假设dt是北京时间，添加+08:00时区标记
-    return dt.strftime('%Y-%m-%dT%H:%M:%S+08:00')
-
-
-@scheduler_bp.route('/executions', methods=['GET'])
-def list_executions():
-    """获取执行记录列表"""
-    try:
-        job_id = request.args.get('job_id')
-        limit = int(request.args.get('limit', 50))
-
-        executions = scheduler_service.get_executions(job_id, limit)
-
-        # 解析JSON字段并格式化时间
-        for execution in executions:
-            for field in ['next_executions']:
-                if execution.get(field) and isinstance(execution[field], str):
-                    try:
-                        execution[field] = json.loads(execution[field])
-                    except:
-                        pass
-            # 格式化时间字段
-            for time_field in ['start_time', 'end_time', 'created_at', 'updated_at']:
-                if execution.get(time_field):
-                    execution[time_field] = _format_datetime(execution[time_field])
-
-        return jsonify({
-            'code': 200,
-            'message': 'success',
-            'data': {
-                'executions': executions,
-                'total': len(executions)
-            }
-        })
-    except Exception as e:
-        logger.error(f"Failed to list executions: {e}")
-        return jsonify({'code': 500, 'message': str(e)}), 500
-
-
-@scheduler_bp.route('/executions/<execution_id>', methods=['GET'])
-def get_execution_detail(execution_id):
-    """获取执行详情"""
-    try:
-        execution = scheduler_service.get_execution(execution_id)
-
-        if not execution:
-            return _json_response({'code': 404, 'message': 'Execution not found'}, 404)
-
-        # 解析JSON字段
-        for field in ['next_executions']:
-            if execution.get(field) and isinstance(execution[field], str):
-                try:
-                    execution[field] = json.loads(execution[field])
-                except:
-                    pass
-
-        return _json_response({
-            'code': 200,
-            'message': 'success',
-            'data': execution
-        })
-    except Exception as e:
-        logger.error(f"Failed to get execution: {e}")
-        return _json_response({'code': 500, 'message': str(e)}, 500)
-
-
-@scheduler_bp.route('/executions/running', methods=['GET'])
-def get_running_executions():
-    """获取正在执行的作业"""
-    try:
-        executions = scheduler_service.get_running_executions()
-
-        # 格式化时间字段
-        for execution in executions:
-            for time_field in ['start_time', 'end_time', 'created_at', 'updated_at']:
-                if execution.get(time_field):
-                    execution[time_field] = _format_datetime(execution[time_field])
-
-        return jsonify({
-            'code': 200,
-            'message': 'success',
-            'data': {
-                'executions': executions,
-                'total': len(executions)
-            }
-        })
-    except Exception as e:
-        logger.error(f"Failed to get running executions: {e}")
-        return jsonify({'code': 500, 'message': str(e)}), 500
-
-
-# ========== 调度链 API ==========
-
-@scheduler_bp.route('/chains', methods=['GET'])
-def list_chains():
-    """获取调度链列表"""
-    try:
-        # 获取chain类型的任务
-        chains = scheduler_service.get_jobs({'job_type': 'chain'})
-        
-        # 解析JSON字段
-        for chain in chains:
-            for field in ['job_config', 'trigger_config', 'next_job_ids']:
-                if chain.get(field) and isinstance(chain[field], str):
-                    try:
-                        chain[field] = json.loads(chain[field])
-                    except:
-                        pass
-        
-        return jsonify({
-            'code': 200,
-            'message': 'success',
-            'data': {
-                'chains': chains,
-                'total': len(chains)
-            }
-        })
-    except Exception as e:
-        logger.error(f"Failed to list chains: {e}")
-        return jsonify({'code': 500, 'message': str(e)}), 500
-
-
-@scheduler_bp.route('/chains', methods=['POST'])
-def create_chain():
-    """创建调度链"""
-    try:
-        data = request.get_json()
-        
-        # 验证必填字段
-        required_fields = ['job_id', 'job_name', 'job_config']
-        for field in required_fields:
-            if field not in data:
-                return jsonify({'code': 400, 'message': f'Missing required field: {field}'}), 400
-        
-        # 强制设置为chain类型
-        data['job_type'] = 'chain'
-        
-        # 设置默认触发器（如果没有）
-        if 'trigger_type' not in data:
-            data['trigger_type'] = 'cron'
-        if 'trigger_config' not in data:
-            data['trigger_config'] = {'hour': 9, 'minute': 30}
-        
-        job_id = scheduler_service.add_job(data)
-        
-        return jsonify({
-            'code': 200,
-            'message': 'Chain created successfully',
-            'data': {'job_id': job_id}
-        })
-    except Exception as e:
-        logger.error(f"Failed to create chain: {e}")
-        return jsonify({'code': 500, 'message': str(e)}), 500
-
-
-@scheduler_bp.route('/chains/<chain_id>/run', methods=['POST'])
-def run_chain(chain_id):
-    """执行调度链"""
-    try:
-        result = scheduler_service.run_job_now(chain_id)
-        
-        return jsonify({
-            'code': 200,
-            'message': 'Chain triggered successfully',
-            'data': {'chain_id': chain_id, 'result': result}
-        })
-    except Exception as e:
-        logger.error(f"Failed to run chain: {e}")
-        return jsonify({'code': 500, 'message': str(e)}), 500
-
-
-# ========== 调度器管理 API ==========
+# ================================================================
+# 保留：APScheduler 兼容接口（旧前端可能用到）
+# ================================================================
 
 @scheduler_bp.route('/status', methods=['GET'])
 def get_scheduler_status():
-    """获取调度器状态"""
-    try:
-        status = scheduler_service.get_scheduler_status()
-        
-        return jsonify({
-            'code': 200,
-            'message': 'success',
-            'data': status
+    """调度器状态（兼容旧接口）"""
+    sched = _get_scheduler()
+    service = sched.get('service')
+    
+    if not service:
+        return jsonify({'code': 503, 'message': '调度中心未初始化', 'data': {}}), 503
+    
+    health = service.get_health()
+    return jsonify({
+        'code': 200,
+        'message': 'success',
+        'data': {
+            'running': health['running'] > 0,
+            'enabled': health['enabled'] > 0,
+            'health': health
+        }
+    })
+
+
+@scheduler_bp.route('/jobs', methods=['GET'])
+def list_jobs_compat():
+    """任务列表（兼容旧接口，返回APScheduler格式）"""
+    sched = _get_scheduler()
+    service = sched.get('service')
+    
+    if not service:
+        return jsonify({'code': 503, 'message': '调度中心未初始化', 'data': {'jobs': [], 'total': 0}}), 503
+    
+    tasks = service.get_all_tasks_status()
+    jobs = []
+    for t in tasks:
+        jobs.append({
+            'job_id': t['id'],
+            'job_name': t['name'],
+            'status': 'enabled' if t['enabled'] else 'disabled',
+            'running': t['running'],
+            'pid': t.get('pid'),
+            'next_run_time': None,
+            'trigger': t['schedule'],
+            'memory_mb': t.get('memory_mb'),
         })
-    except Exception as e:
-        logger.error(f"Failed to get scheduler status: {e}")
-        return jsonify({'code': 500, 'message': str(e)}), 500
-
-
-@scheduler_bp.route('/start', methods=['POST'])
-def start_scheduler():
-    """启动调度器"""
-    try:
-        scheduler_service.start()
-        
-        return jsonify({
-            'code': 200,
-            'message': 'Scheduler started successfully',
-            'data': scheduler_service.get_scheduler_status()
-        })
-    except Exception as e:
-        logger.error(f"Failed to start scheduler: {e}")
-        return jsonify({'code': 500, 'message': str(e)}), 500
-
-
-@scheduler_bp.route('/stop', methods=['POST'])
-def stop_scheduler():
-    """停止调度器"""
-    try:
-        scheduler_service.shutdown()
-        
-        return jsonify({
-            'code': 200,
-            'message': 'Scheduler stopped successfully',
-            'data': scheduler_service.get_scheduler_status()
-        })
-    except Exception as e:
-        logger.error(f"Failed to stop scheduler: {e}")
-        return jsonify({'code': 500, 'message': str(e)}), 500
-
-
-# ========== 页面路由 ==========
-
-@scheduler_bp.route('/page', methods=['GET'])
-def scheduler_page():
-    """调度中心页面"""
-    from flask import render_template
-    return render_template('scheduler.html')
+    
+    return jsonify({'code': 200, 'message': 'success', 'data': {'jobs': jobs, 'total': len(jobs)}})

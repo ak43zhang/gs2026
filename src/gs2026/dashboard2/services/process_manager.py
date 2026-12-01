@@ -1,1059 +1,358 @@
 """
-进程管理器 - 管理数据采集、AI分析、监控等后台进程
-
-特性：
-- 集成 Redis 进程监控
-- 自动检测进程状态
-- 支持进程保活
+进程生命周期管理器
+- PID 文件 + Windows tasklist 进程验证
+- 启动前先杀旧实例（查重）
+- 日志管道捕获子进程输出
+- 崩溃时记录最后N行日志
 """
+import os
+import signal
 import subprocess
-import psutil
+import sys
 import time
-from pathlib import Path
+import threading
+import json
+import logging
 from datetime import datetime
-from typing import Dict, List, Optional
+from pathlib import Path
 
-from gs2026.dashboard2.services.process_monitor_adapter import ProcessManagerWithMonitor
+logger = logging.getLogger('scheduler.process')
 
 
-class ProcessManager(ProcessManagerWithMonitor):
-    """进程管理器（带Redis监控）"""
+class ProcessManager:
+    """进程生命周期管理器
     
-    def __init__(self):
-        super().__init__()
-        
-        # 存储进程信息（保留原有结构）
-        self.processes = {
-            'collection': None,
-            'analysis': None,
-            'monitor': None
-        }
-        
-        # 五个独立监控服务
-        self.services = {}
-        
-        # 五个独立分析服务
-        self.analysis_services = {}
-        
-        # 项目根目录
-        self.project_root = Path(__file__).parent.parent.parent.parent.parent
-        # Python 解释器：配置优先，默认用当前运行的解释器（跨机可移植）
-        import sys as _sys
-        from gs2026.utils import config_util as _cfg
-        self.python_exe = _cfg.get_config('common.python_exe', _sys.executable)
-        
-        # monitor 目录
-        self.monitor_dir = self.project_root / "src" / "gs2026" / "monitor"
-        
-        # analysis 目录
-        self.analysis_dir = self.project_root / "src" / "gs2026" / "analysis" / "worker" / "message" / "deepseek"
+    核心能力：
+    1. is_running(task_id)   — PID文件 + Windows进程验证
+    2. start(task_id, script, timeout, env) — 先停旧实例再启动新实例
+    3. stop(task_id, force)  — SIGTERM → 等待 → SIGKILL
+    4. status(task_id)       — 运行状态 + 内存 + PID
+    5. kill_duplicates()     — 扫描并杀掉同脚本的重复进程（防双开）
+    """
     
-    def _is_process_running(self, pid: int) -> bool:
-        """检查进程是否仍在运行"""
+    def __init__(self, base_dir: str = None):
+        self.base_dir = Path(base_dir or Path(__file__).parent.parent.parent / 'scripts')
+        self.pid_dir = self.base_dir / 'pids'
+        self.log_dir = self.base_dir / 'logs'
+        self.pid_dir.mkdir(parents=True, exist_ok=True)
+        self.log_dir.mkdir(parents=True, exist_ok=True)
+    
+    # ---- 基础查询 ----
+    
+    def is_running(self, task_id: str) -> bool:
+        """检查任务是否在运行（PID文件 + Windows进程存活验证）"""
+        pid_file = self.pid_dir / f"{task_id}.pid"
+        if not pid_file.exists():
+            return False
         try:
-            proc = psutil.Process(pid)
-            return proc.is_running()
-        except psutil.NoSuchProcess:
+            pid = int(pid_file.read_text().strip())
+            result = subprocess.run(
+                ['tasklist', '/FI', f'PID eq {pid}', '/FO', 'CSV', '/NH'],
+                capture_output=True, text=True, timeout=5,
+                creationflags=subprocess.CREATE_NO_WINDOW
+            )
+            alive = str(pid) in result.stdout
+            if not alive:
+                pid_file.unlink(missing_ok=True)
+                logger.info(f"[{task_id}] 清理孤儿PID文件 (pid={pid})")
+            return alive
+        except Exception:
+            pid_file.unlink(missing_ok=True)
             return False
     
-    def start_collection(self, dates: List[str]) -> Dict:
-        """启动数据采集"""
-        if self.processes['collection'] and self._is_process_running(self.processes['collection']['pid']):
-            return {'success': False, 'message': '数据采集已在运行中'}
-        
+    def get_pid(self, task_id: str) -> int | None:
+        """获取任务PID"""
+        pid_file = self.pid_dir / f"{task_id}.pid"
+        if not pid_file.exists():
+            return None
         try:
-            # 构建启动命令
-            script_path = self.project_root / "src" / "gs2026" / "collection" / "main.py"
-            
-            # 启动进程
-            proc = subprocess.Popen(
-                [self.python_exe, str(script_path)] + dates,
-                cwd=str(self.project_root),
-                creationflags=subprocess.CREATE_NO_WINDOW
-            )
-            
-            self.processes['collection'] = {
-                'pid': proc.pid,
-                'start_time': self._get_current_time(),
-                'dates': dates
-            }
-            
-            # 注册到监控系统
-            self._register_process(
-                process_id='collection',
-                pid=proc.pid,
-                process_type='collection',
-                meta={'dates': dates, 'script': str(script_path)}
-            )
-            
-            return {'success': True, 'message': '数据采集已启动', 'pid': proc.pid}
-        except Exception as e:
-            return {'success': False, 'message': f'启动失败: {str(e)}'}
+            return int(pid_file.read_text().strip())
+        except Exception:
+            return None
     
-    def stop_collection(self) -> Dict:
-        """停止数据采集"""
-        return self._stop_process('collection')
-    
-    def start_analysis(self, dates: List[str]) -> Dict:
-        """启动AI分析 - 调用 deepseek_analysis_event_driven"""
-        if self.processes['analysis'] and self._is_process_running(self.processes['analysis']['pid']):
-            return {'success': False, 'message': 'AI分析已在运行中'}
-        
-        try:
-            # 创建临时脚本调用 analysis_event_driven
-            script_content = f'''
-import sys
-sys.path.insert(0, r"{self.project_root}")
-
-from gs2026.analysis.worker.message.deepseek.deepseek_analysis_event_driven import analysis_event_driven
-
-if __name__ == "__main__":
-    analysis_event_driven({dates})
-'''
-            # 写入临时脚本
-            temp_script = self.project_root / "temp_analysis.py"
-            temp_script.write_text(script_content, encoding='utf-8')
-            
-            # 启动进程
-            proc = subprocess.Popen(
-                [self.python_exe, str(temp_script)],
-                cwd=str(self.project_root),
-                creationflags=subprocess.CREATE_NO_WINDOW
-            )
-            
-            self.processes['analysis'] = {
-                'pid': proc.pid,
-                'start_time': self._get_current_time()
-            }
-            
-            # 注册到监控系统
-            self._register_process(
-                process_id='analysis',
-                pid=proc.pid,
-                process_type='analysis',
-                meta={'script': str(temp_script)}
-            )
-            
-            return {'success': True, 'message': 'AI分析已启动', 'pid': proc.pid}
-        except Exception as e:
-            return {'success': False, 'message': f'启动失败: {str(e)}'}
-    
-    def stop_analysis(self) -> Dict:
-        """停止AI分析"""
-        return self._stop_process('analysis')
-    
-    def start_monitor(self) -> Dict:
-        """启动监控程序"""
-        if self.processes['monitor'] and self._is_process_running(self.processes['monitor']['pid']):
-            return {'success': False, 'message': '监控程序已在运行中'}
-        
-        try:
-            # 启动监控脚本
-            script_path = self.project_root / "src" / "gs2026" / "monitor" / "main.py"
-            
-            proc = subprocess.Popen(
-                [self.python_exe, str(script_path)],
-                cwd=str(self.project_root),
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                creationflags=subprocess.CREATE_NO_WINDOW
-            )
-            
-            self.processes['monitor'] = {
-                'pid': proc.pid,
-                'start_time': self._get_current_time()
-            }
-            
-            # 注册到监控系统
-            self._register_process(
-                process_id='monitor',
-                pid=proc.pid,
-                process_type='monitor',
-                meta={'script': str(script_path)}
-            )
-            
-            return {'success': True, 'message': '监控程序已启动', 'pid': proc.pid}
-        except Exception as e:
-            return {'success': False, 'message': f'启动失败: {str(e)}'}
-    
-    def stop_monitor(self) -> Dict:
-        """停止监控程序"""
-        return self._stop_process('monitor')
-    
-    def _stop_process(self, name: str) -> Dict:
-        """停止指定进程"""
-        proc_info = self.processes.get(name)
-        if not proc_info:
-            return {'success': False, 'message': f'{name} 未在运行'}
-        
-        try:
-            pid = proc_info['pid']
-            
-            # 使用psutil终止进程树
-            if self._is_process_running(pid):
-                parent = psutil.Process(pid)
-                # 先终止子进程
-                for child in parent.children(recursive=True):
-                    try:
-                        child.terminate()
-                    except:
-                        pass
-                # 再终止父进程
-                parent.terminate()
-                
-                # 等待进程终止
-                gone, alive = psutil.wait_procs([parent], timeout=3)
-                if alive:
-                    # 强制杀死
-                    for p in alive:
-                        p.kill()
-            
-            self.processes[name] = None
-            
-            # 从监控系统注销
-            self._unregister_process(name)
-            
-            return {'success': True, 'message': f'{name} 已停止'}
-        except Exception as e:
-            return {'success': False, 'message': f'停止失败: {str(e)}'}
-    
-    def _get_current_time(self) -> str:
-        """获取当前时间"""
-        from datetime import datetime
-        return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-    
-    # ========== 五个监控服务独立管理 ==========
-    
-    def get_services_status(self, service_map: Dict) -> Dict:
-        """获取五个监控服务的状态"""
-        status = {}
-        for service_id, filename in service_map.items():
-            proc_info = self.services.get(service_id)
-            if proc_info and proc_info.get('pid'):
-                if self._is_process_running(proc_info['pid']):
-                    status[service_id] = {
-                        'running': True,
-                        'pid': proc_info['pid'],
-                        'filename': filename
-                    }
-                else:
-                    status[service_id] = {'running': False}
-                    self.services[service_id] = None
-            else:
-                status[service_id] = {'running': False}
-        return status
-    
-    def start_service(self, service_id: str, filename: str, max_instances: int = 5) -> Dict:
-        """启动指定监控服务（支持多开）"""
-        try:
-            script_path = self.monitor_dir / filename
-            if not script_path.exists():
-                return {'success': False, 'message': f'脚本不存在: {script_path}'}
-            
-            # 检查最大实例数
-            if not self._check_max_instances(service_id, max_instances):
-                return {'success': False, 'message': f'{service_id} 已达到最大实例数限制 ({max_instances})'}
-            
-            # 生成实例ID
-            process_id, instance_id = self._generate_instance_id(service_id)
-            
-            # 启动进程（独立进程，父进程退出不影响子进程）
-            # 设置PYTHONPATH确保子进程能找到gs2026模块
-            import os
-            env = os.environ.copy()
-            src_path = str(self.project_root / "src")
-            if 'PYTHONPATH' in env:
-                env['PYTHONPATH'] = src_path + os.pathsep + env['PYTHONPATH']
-            else:
-                env['PYTHONPATH'] = src_path
-            
-            # 【修复】创建新进程组，避免PyCharm终止时影响子进程
-            creation_flags = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-            
-            proc = subprocess.Popen(
-                [self.python_exe, str(script_path)],
-                cwd=str(self.project_root),
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                creationflags=creation_flags,
-                env=env
-            )
-            
-            # 保存到本地状态
-            self.services[process_id] = {
-                'pid': proc.pid,
-                'start_time': self._get_current_time(),
-                'service_id': service_id,
-                'instance_id': instance_id
-            }
-            
-            # 注册到监控系统
-            self._register_process(
-                process_id=process_id,
-                service_id=service_id,
-                instance_id=instance_id,
-                pid=proc.pid,
-                process_type='monitor_service',
-                params={'filename': filename},
-                meta={'service_id': service_id, 'filename': filename, 'instance_id': instance_id}
-            )
-            
-            return {
-                'success': True, 
-                'message': f'{service_id} 已启动', 
-                'pid': proc.pid,
-                'process_id': process_id
-            }
-        except Exception as e:
-            return {'success': False, 'message': f'启动失败: {str(e)}'}
-    
-    def stop_service(self, process_id: str) -> Dict:
-        """停止指定监控服务实例"""
-        proc_info = self.services.get(process_id)
-        
-        # 尝试从监控系统获取（使用 get_process 而不是 get_status）
-        if not proc_info and hasattr(self, '_monitor') and self._monitor:
+    def get_all_pids(self) -> dict:
+        """获取所有PID文件 {task_id: pid}"""
+        result = {}
+        for pid_file in self.pid_dir.glob('*.pid'):
             try:
-                process_info = self._monitor.get_process(process_id)
-                if process_info:
-                    proc_info = {'pid': getattr(process_info, 'pid', None)}
+                result[pid_file.stem] = int(pid_file.read_text().strip())
+            except Exception:
+                continue
+        return result
+    
+    # ---- 防重复进程扫描 ----
+    
+    def find_duplicate_processes(self, script_path: str) -> list:
+        """查找同一脚本的重复进程（不包含PID文件中已注册的那个）
+        
+        Returns:
+            [(pid, command_line), ...] 重复进程列表
+        """
+        script_name = Path(script_path).name
+        
+        try:
+            # 用 wmic 获取所有 python 进程的命令行
+            result = subprocess.run(
+                ['wmic', 'process', 'where', "name='python.exe'", 
+                 'get', 'ProcessId,CommandLine', '/FORMAT:CSV', '/NH'],
+                capture_output=True, text=True, timeout=10,
+                creationflags=subprocess.CREATE_NO_WINDOW
+            )
+            
+            duplicates = []
+            known_pids = set(self.get_all_pids().values())
+            
+            for line in result.stdout.strip().split('\n'):
+                if not line.strip() or 'ProcessId' in line or 'Node' in line:
+                    continue
+                # CSV格式: Node,ProcessId,CommandLine
+                parts = line.split(',', 2)
+                if len(parts) >= 3:
+                    try:
+                        pid = int(parts[1].strip())
+                    except ValueError:
+                        continue
+                    
+                    cmdline = parts[2].strip().strip('"')
+                    # 检查命令行中是否包含脚本名
+                    if script_name in cmdline and pid not in known_pids:
+                        duplicates.append((pid, cmdline))
+            
+            return duplicates
+        except Exception as e:
+            logger.error(f"扫描重复进程失败: {e}")
+            return []
+    
+    def kill_duplicates(self, script_path: str) -> int:
+        """杀掉同一脚本的所有重复进程（PID文件外的）
+        
+        Returns:
+            杀掉的进程数量
+        """
+        dups = self.find_duplicate_processes(script_path)
+        killed = 0
+        for pid, cmdline in dups:
+            try:
+                subprocess.run(['taskkill', '/F', '/PID', str(pid)],
+                             capture_output=True, timeout=5,
+                             creationflags=subprocess.CREATE_NO_WINDOW)
+                logger.warning(f"[dedup] 杀掉重复进程 pid={pid}, cmd={cmdline[:100]}")
+                killed += 1
             except Exception as e:
-                print(f"[DEBUG] Error getting process from monitor: {e}")
-        
-        # 如果还是找不到，尝试通过 PID 前缀匹配
-        if not proc_info:
-            # 提取 service_id（去掉日期和后缀）
-            service_id_prefix = process_id.rsplit('_', 2)[0] if '_' in process_id else process_id
-            print(f"[DEBUG] Trying to find by prefix: {service_id_prefix}")
-            
-            # 在 self.services 中查找匹配的进程
-            for sid, info in self.services.items():
-                if sid.startswith(service_id_prefix) and info and info.get('pid'):
-                    print(f"[DEBUG] Found matching process: {sid}")
-                    proc_info = info
-                    process_id = sid  # 更新 process_id 为实际找到的 ID
-                    break
-            
-            # 在 Redis 中查找
-            if not proc_info and hasattr(self, '_monitor') and self._monitor:
-                try:
-                    all_processes = self._monitor.get_all_processes(include_stopped=False)
-                    for proc in all_processes:
-                        sid = getattr(proc, 'process_id', '')
-                        if sid.startswith(service_id_prefix):
-                            print(f"[DEBUG] Found matching process in Redis: {sid}")
-                            proc_info = {'pid': getattr(proc, 'pid', None)}
-                            process_id = sid
-                            break
-                except Exception as e:
-                    print(f"[DEBUG] Error searching in Redis: {e}")
-        
-        if not proc_info or not proc_info.get('pid'):
-            return {'success': False, 'message': f'进程 {process_id} 不存在或未运行'}
-        
-        try:
-            pid = proc_info['pid']
-            print(f"[DEBUG] Stopping PID: {pid}")
-            
-            if self._is_process_running(pid):
-                parent = psutil.Process(pid)
-                for child in parent.children(recursive=True):
-                    try:
-                        child.terminate()
-                    except:
-                        pass
-                parent.terminate()
-                
-                gone, alive = psutil.wait_procs([parent], timeout=3)
-                if alive:
-                    for p in alive:
-                        p.kill()
-            
-            # 从本地状态移除
-            if process_id in self.services:
-                self.services[process_id] = None
-            
-            # 从监控系统注销
-            try:
-                self._unregister_process(process_id)
-            except:
-                pass
-            
-            return {'success': True, 'message': f'{process_id} 已停止'}
-        except Exception as e:
-            print(f"[ERROR] Exception in stop_service: {e}")
-            import traceback
-            traceback.print_exc()
-            return {'success': False, 'message': f'停止失败: {str(e)}'}
-
-    # stop_process 是 stop_service 的别名（兼容 Dashboard2）
-    stop_process = stop_service
-
-    def start_monitor_service(self, service_id: str, script_name: str, params: Dict = None) -> Dict:
-        """启动监控服务（Dashboard2 兼容）- 支持分析任务和消息采集"""
-        params = params or {}
-        
-        # 分析任务使用 analysis 目录
-        if script_name.startswith('analysis/'):
-            return self._start_analysis_service(service_id, script_name, params)
-        
-        # 消息采集任务使用 collection/news 目录
-        # 支持带 news/ 前缀或不带前缀的脚本名
-        news_scripts = ['collection_message.py', 'cls_history.py', 'dicj_yckx.py', 
-                       'hot_api.py', 'xhcj.py', 'zqsb_rmcx.py']
-        is_news = script_name in news_scripts or any(script_name.endswith(f'news/{s}') for s in news_scripts)
-        if is_news:
-            # 提取纯文件名（去掉 news/ 前缀）
-            pure_name = script_name.split('/')[-1] if '/' in script_name else script_name
-            return self._start_news_service(service_id, pure_name, params)
-        
-        # 普通监控任务使用原有逻辑
-        return self.start_service(service_id, script_name, max_instances=5)
+                logger.error(f"[dedup] 杀掉pid={pid}失败: {e}")
+        return killed
     
-    def _start_analysis_service(self, service_id: str, script_name: str, params: Dict) -> Dict:
-        """启动分析服务（支持参数传递）"""
-        try:
-            # 构建脚本路径: analysis/worker/message/deepseek/xxx.py
-            script_path = self.project_root / "src" / "gs2026" / script_name
-            if not script_path.exists():
-                return {'success': False, 'message': f'分析脚本不存在: {script_path}'}
-            
-            # 检查最大实例数
-            if not self._check_max_instances(service_id, max_instances=5):
-                return {'success': False, 'message': f'{service_id} 已达到最大实例数限制 (5)'}
-            
-            # 生成实例ID
-            process_id, instance_id = self._generate_instance_id(service_id)
-            
-            # 构建命令行参数（将 params 转换为 JSON 字符串）
-            import json
-            cmd = [self.python_exe, str(script_path)]
-            if params:
-                # 将参数作为 JSON 字符串传递
-                params_json = json.dumps(params)
-                cmd.extend(['--params', params_json])
-            
-            # 启动进程（独立进程，父进程退出不影响子进程）
-            # 设置PYTHONPATH确保子进程能找到gs2026模块
-            import os
-            env = os.environ.copy()
-            src_path = str(self.project_root / "src")
-            if 'PYTHONPATH' in env:
-                env['PYTHONPATH'] = src_path + os.pathsep + env['PYTHONPATH']
-            else:
-                env['PYTHONPATH'] = src_path
-            
-            # 【修复】创建新进程组，避免PyCharm终止时影响子进程
-            creation_flags = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-            
-            proc = subprocess.Popen(
-                cmd,
-                cwd=str(self.project_root),
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                creationflags=creation_flags,
-                env=env
-            )
-            
-            # 保存到本地状态
-            self.services[process_id] = {
-                'pid': proc.pid,
-                'start_time': self._get_current_time(),
-                'service_id': service_id,
-                'instance_id': instance_id
-            }
-            
-            # 注册到监控系统
-            self._register_process(
-                process_id=process_id,
-                service_id=service_id,
-                instance_id=instance_id,
-                pid=proc.pid,
-                process_type='analysis_service',
-                params=params,
-                meta={'service_id': service_id, 'script_name': script_name, 'instance_id': instance_id}
-            )
-            
-            return {
-                'success': True, 
-                'message': f'{service_id} 已启动', 
-                'pid': proc.pid,
-                'process_id': process_id
-            }
-        except Exception as e:
-            import traceback
-            print(f"[ERROR] Exception in _start_analysis_service: {e}")
-            traceback.print_exc()
-            return {'success': False, 'message': f'启动失败: {str(e)}'}
-
-    def _start_news_service(self, service_id: str, script_name: str, params: Dict = None) -> Dict:
-        """启动消息采集服务（collection/news 目录）"""
-        try:
-            # 构建脚本路径: collection/news/xxx.py
-            script_path = self.project_root / "src" / "gs2026" / "collection" / "news" / script_name
-            if not script_path.exists():
-                return {'success': False, 'message': f'消息采集脚本不存在: {script_path}'}
-            
-            # 检查最大实例数
-            if not self._check_max_instances(service_id, max_instances=5):
-                return {'success': False, 'message': f'{service_id} 已达到最大实例数限制 (5)'}
-            
-            # 生成实例ID
-            process_id, instance_id = self._generate_instance_id(service_id)
-            
-            # 启动进程（独立进程，父进程退出不影响子进程）
-            # 设置PYTHONPATH确保子进程能找到gs2026模块
-            import os
-            env = os.environ.copy()
-            src_path = str(self.project_root / "src")
-            if 'PYTHONPATH' in env:
-                env['PYTHONPATH'] = src_path + os.pathsep + env['PYTHONPATH']
-            else:
-                env['PYTHONPATH'] = src_path
-            
-            # 【修复】创建新进程组，避免PyCharm终止时影响子进程
-            creation_flags = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-            
-            proc = subprocess.Popen(
-                [self.python_exe, str(script_path)],
-                cwd=str(self.project_root),
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                creationflags=creation_flags,
-                env=env
-            )
-            
-            # 保存到本地状态
-            self.services[process_id] = {
-                'pid': proc.pid,
-                'start_time': self._get_current_time(),
-                'service_id': service_id,
-                'instance_id': instance_id
-            }
-            
-            # 注册到监控系统
-            self._register_process(
-                process_id=process_id,
-                service_id=service_id,
-                instance_id=instance_id,
-                pid=proc.pid,
-                process_type='news_service',
-                params=params,
-                meta={'service_id': service_id, 'script_name': script_name, 'instance_id': instance_id}
-            )
-            
-            return {
-                'success': True, 
-                'message': f'{service_id} 已启动', 
-                'pid': proc.pid,
-                'process_id': process_id
-            }
-        except Exception as e:
-            import traceback
-            print(f"[ERROR] Exception in _start_news_service: {e}")
-            traceback.print_exc()
-            return {'success': False, 'message': f'启动失败: {str(e)}'}
-
-    def start_collection_service(self, service_id: str, script_name: str, function_name: str = None, params: Dict = None) -> Dict:
-        """启动采集服务（Dashboard2 兼容）"""
-        params = params or {}
+    # ---- 启停控制 ----
+    
+    def stop(self, task_id: str, force: bool = False, timeout: float = 5.0) -> bool:
+        """停止进程
         
-        # 如果没有指定函数名，使用监控服务方式启动
-        if not function_name:
-            return self.start_monitor_service(service_id, script_name, params)
+        Args:
+            task_id: 任务ID
+            force: 是否强制kill（默认先SIGTERM优雅退出）
+            timeout: 等待退出的最大秒数
+        """
+        pid = self.get_pid(task_id)
+        if pid is None:
+            logger.info(f"[{task_id}] 未运行，无需停止")
+            return True
         
-        # 有函数名，使用包装脚本方式
+        logger.info(f"[{task_id}] 正在停止 (pid={pid}, force={force})")
+        
         try:
-            # 构建脚本路径
-            if '/' in script_name:
-                # 处理子目录路径（如 other/bond_zh_cov.py）
-                script_path = self.project_root / "src" / "gs2026" / "collection" / script_name
-            elif script_name in ['wencai_collection.py', 'zt_collection.py', 'base_collection.py', 
-                              'bk_gn_collection.py', 'baostock_collection.py']:
-                script_path = self.project_root / "src" / "gs2026" / "collection" / "base" / script_name
-            elif script_name in ['collection_message.py', 'cls_history.py', 'dicj_yckx.py', 
-                                'hot_api.py', 'xhcj.py', 'zqsb_rmcx.py']:
-                script_path = self.project_root / "src" / "gs2026" / "collection" / "news" / script_name
-            elif script_name in ['akshare_risk_history.py', 'notice_risk_history.py', 
-                                'wencai_risk_history.py', 'wencai_risk_year_history.py']:
-                script_path = self.project_root / "src" / "gs2026" / "collection" / "risk" / script_name
+            if force:
+                subprocess.run(['taskkill', '/F', '/PID', str(pid)],
+                             capture_output=True, timeout=10,
+                             creationflags=subprocess.CREATE_NO_WINDOW)
             else:
-                script_path = self.monitor_dir / script_name
+                subprocess.run(['taskkill', '/PID', str(pid)],
+                             capture_output=True, timeout=10,
+                             creationflags=subprocess.CREATE_NO_WINDOW)
+                for _ in range(int(timeout * 10)):
+                    if not self.is_running(task_id):
+                        break
+                    time.sleep(0.1)
+                else:
+                    logger.warning(f"[{task_id}] 优雅退出超时，强制kill")
+                    subprocess.run(['taskkill', '/F', '/PID', str(pid)],
+                                 capture_output=True, timeout=10,
+                                 creationflags=subprocess.CREATE_NO_WINDOW)
             
-            if not script_path.exists():
-                return {'success': False, 'message': f'脚本不存在: {script_path}'}
+            (self.pid_dir / f"{task_id}.pid").unlink(missing_ok=True)
+            logger.info(f"[{task_id}] 已停止")
+            return True
             
-            # 生成包装脚本
-            wrapper_code = self._generate_collection_wrapper(service_id, script_name, function_name, params)
-            
-            wrapper_name = f"run_{service_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.py"
-            wrapper_path = self.project_root / "temp" / wrapper_name
-            wrapper_path.parent.mkdir(parents=True, exist_ok=True)
-            
-            with open(wrapper_path, 'w', encoding='utf-8') as f:
-                f.write(wrapper_code)
-            
-            # 检查最大实例数
-            if not self._check_max_instances(service_id, 5):
-                return {'success': False, 'message': f'{service_id} 已达到最大实例数限制'}
-            
-            # 生成实例ID
-            process_id, instance_id = self._generate_instance_id(service_id)
-            
-            # 使用 STARTUPINFO 隐藏窗口
-            startupinfo = subprocess.STARTUPINFO()
-            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-            startupinfo.wShowWindow = 0
-            
-            # 设置PYTHONPATH确保子进程能找到gs2026模块
-            import os
-            env = os.environ.copy()
-            src_path = str(self.project_root / "src")
-            if 'PYTHONPATH' in env:
-                env['PYTHONPATH'] = src_path + os.pathsep + env['PYTHONPATH']
-            else:
-                env['PYTHONPATH'] = src_path
-            
-            # 【修复】创建新进程组，避免PyCharm终止时影响子进程
-            creation_flags = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-            
-            # 启动进程（独立进程，父进程退出不影响子进程）
+        except Exception as e:
+            logger.error(f"[{task_id}] 停止失败: {e}")
+            return False
+    
+    def start(self, task_id: str, script_path: str, timeout: int = 3600,
+              env: dict = None) -> bool:
+        """启动新进程（先查重再停旧再启新）
+        
+        Returns:
+            是否启动成功
+        """
+        # 0. 防重复：先杀掉同脚本的其他游离进程
+        self.kill_duplicates(script_path)
+        
+        # 1. 确保旧的已停止
+        if self.is_running(task_id):
+            logger.warning(f"[{task_id}] 已有实例在运行，先停止")
+            self.stop(task_id, force=True)
+            time.sleep(2)
+        
+        # 2. 解析脚本路径
+        script = Path(script_path)
+        if not script.is_absolute():
+            project_root = Path(__file__).parent.parent.parent.parent
+            script = project_root / script_path
+        
+        if not script.exists():
+            logger.error(f"[{task_id}] 脚本不存在: {script}")
+            return False
+        
+        # 3. 构建环境变量
+        run_env = os.environ.copy()
+        run_env['TASK_ID'] = task_id
+        run_env['SCHEDULER_MODE'] = 'scheduled'
+        if env:
+            run_env.update(env)
+        
+        # 4. 启动进程
+        logger.info(f"[{task_id}] 启动: {script}")
+        try:
             proc = subprocess.Popen(
-                [self.python_exe, str(wrapper_path)],
-                cwd=str(self.project_root),
+                [sys.executable, '-u', str(script)],
+                cwd=str(script.parent),
                 stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                stdin=subprocess.PIPE,
-                creationflags=creation_flags,
-                startupinfo=startupinfo,
-                env=env
-            )
-            
-            # 保存到本地状态
-            self.services[process_id] = {
-                'pid': proc.pid,
-                'start_time': self._get_current_time(),
-                'service_id': service_id,
-                'instance_id': instance_id,
-                'wrapper_path': str(wrapper_path)
-            }
-            
-            # 注册到监控系统
-            self._register_process(
-                process_id=process_id,
-                service_id=service_id,
-                instance_id=instance_id,
-                pid=proc.pid,
-                process_type='collection_service',
-                params=params,
-                meta={'service_id': service_id, 'script': str(script_path), 'wrapper': str(wrapper_path), 'function': function_name}
-            )
-            
-            return {'success': True, 'process_id': process_id, 'pid': proc.pid, 'message': f'{service_id} 启动成功'}
-        except Exception as e:
-            import traceback
-            print(f"[ERROR] start_collection_service: {e}")
-            traceback.print_exc()
-            return {'success': False, 'message': f'启动失败: {str(e)}'}
-
-    def _generate_collection_wrapper(self, service_id: str, script_name: str, function_name: str, params: Dict) -> str:
-        """生成采集包装脚本"""
-        script_module = script_name.replace('.py', '')
-        
-        # 处理 other 目录的脚本（如 other/bond_zh_cov.py）
-        if '/' in script_name:
-            parts = script_name.split('/')
-            subdir = parts[0]
-            script_file = parts[1]
-            script_module = script_file.replace('.py', '')
-            script_path = f"src.gs2026.collection.{subdir}.{script_module}"
-        elif script_name in ['wencai_collection.py', 'zt_collection.py', 'base_collection.py', 'bk_gn_collection.py', 'baostock_collection.py']:
-            script_path = f"src.gs2026.collection.base.{script_module}"
-        elif script_name in ['collection_message.py', 'cls_history.py', 'dicj_yckx.py', 'hot_api.py', 'xhcj.py', 'zqsb_rmcx.py']:
-            script_path = f"src.gs2026.collection.news.{script_module}"
-        elif script_name in ['akshare_risk_history.py', 'notice_risk_history.py', 'wencai_risk_history.py', 'wencai_risk_year_history.py']:
-            script_path = f"src.gs2026.collection.risk.{script_module}"
-        else:
-            script_path = f"src.gs2026.collection.base.{script_module}"
-        
-        params_str = ', '.join([f"{k}={repr(v)}" for k, v in params.items()])
-        
-        # 使用简单字符串拼接，避免转义问题
-        lines = [
-            '#!/usr/bin/env python3',
-            'import sys',
-            'import os',
-            'from pathlib import Path',
-            '',
-            '# 重定向输出到空设备',
-            'if sys.platform == "win32":',
-            '    sys.stdout = open(os.devnull, "w")',
-            '    sys.stderr = open(os.devnull, "w")',
-            '',
-            '# 计算项目根目录（包装脚本在 temp/ 目录，需要向上3层到 gs2026 目录）',
-            'PROJECT_ROOT = Path(__file__).parent.parent',
-            'sys.path.insert(0, str(PROJECT_ROOT))',
-            '',
-            'import traceback',
-            'from datetime import datetime',
-            '',
-            f'SERVICE_ID = "{service_id}"',
-            f'FUNCTION_NAME = "{function_name}"',
-            '',
-            'def log(msg):',
-            '    try:',
-            '        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")',
-            '        log_dir = PROJECT_ROOT / "logs" / "collection"',
-            '        log_dir.mkdir(parents=True, exist_ok=True)',
-            '        log_file = log_dir / (SERVICE_ID + ".log")',
-            '        with open(log_file, "a", encoding="utf-8") as f:',
-            '            f.write("[" + ts + "] " + str(msg) + chr(10))',
-            '    except:',
-            '        pass',
-            '',
-            'log("=" * 60)',
-            'log("[INIT] 启动 " + SERVICE_ID)',
-            'log("[INIT] 函数: " + FUNCTION_NAME)',
-            '',
-            'try:',
-            f'    from {script_path} import {function_name}',
-            '    log("[RUN] 调用 " + FUNCTION_NAME)',
-            f'    {function_name}({params_str})',
-            '    log("[EXIT] 正常退出")',
-            'except Exception as e:',
-            '    log("[ERROR] " + str(type(e).__name__) + ": " + str(e))',
-            '    log(traceback.format_exc())',
-            '    raise',
-        ]
-        
-        return chr(10).join(lines) + chr(10)
-    
-    # ========== 五个分析服务独立管理 ==========
-    
-    def get_analysis_status(self, analysis_map: Dict) -> Dict:
-        """获取分析服务状态"""
-        status = {}
-        for service_id in analysis_map:
-            proc_info = self.analysis_services.get(service_id)
-            if proc_info and proc_info.get('pid'):
-                if self._is_process_running(proc_info['pid']):
-                    status[service_id] = {
-                        'running': True,
-                        'pid': proc_info['pid'],
-                        'params': proc_info.get('params', {})
-                    }
-                else:
-                    status[service_id] = {'running': False}
-                    self.analysis_services[service_id] = None
-            else:
-                status[service_id] = {'running': False}
-        return status
-    
-    def start_analysis_service(self, service_id: str, config: Dict, params: Dict, max_instances: int = 5) -> Dict:
-        """启动指定分析服务（支持多开）"""
-        try:
-            # 检查最大实例数
-            if not self._check_max_instances(service_id, max_instances):
-                return {'success': False, 'message': f'{config["name"]} 已达到最大实例数限制 ({max_instances})'}
-            
-            # 生成实例ID
-            process_id, instance_id = self._generate_instance_id(service_id, params)
-            
-            # 构建启动脚本
-            script_path = self.analysis_dir / config['file']
-            if not script_path.exists():
-                return {'success': False, 'message': f'脚本不存在: {script_path}'}
-            
-            # 生成包装脚本
-            wrapper_code = self._generate_analysis_wrapper(service_id, config, params)
-            wrapper_path = self.project_root / "temp" / f"run_{process_id}.py"
-            wrapper_path.parent.mkdir(parents=True, exist_ok=True)
-            wrapper_path.write_text(wrapper_code, encoding='utf-8')
-            
-            # 后台启动
-            proc = subprocess.Popen(
-                [self.python_exe, str(wrapper_path)],
-                cwd=str(self.project_root),
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+                env=run_env,
                 creationflags=subprocess.CREATE_NO_WINDOW
             )
-            
-            self.analysis_services[process_id] = {
-                'pid': proc.pid,
-                'params': params,
-                'start_time': self._get_current_time(),
-                'service_id': service_id,
-                'instance_id': instance_id
-            }
-            
-            # 注册到监控系统
-            self._register_process(
-                process_id=process_id,
-                service_id=service_id,
-                instance_id=instance_id,
-                pid=proc.pid,
-                process_type='analysis_service',
-                params=params,
-                meta={'service_id': service_id, 'name': config['name'], 'params': params, 'instance_id': instance_id}
-            )
-            
-            return {
-                'success': True, 
-                'message': f'{config["name"]} 已启动', 
-                'pid': proc.pid,
-                'process_id': process_id
-            }
         except Exception as e:
-            return {'success': False, 'message': f'启动失败: {str(e)}'}
+            logger.error(f"[{task_id}] 启动失败: {e}")
+            self._log_crash(task_id, exit_code=-1, error_msg=f"启动失败: {e}")
+            return False
+        
+        # 5. 写PID文件
+        pid_file = self.pid_dir / f"{task_id}.pid"
+        pid_file.write_text(str(proc.pid), encoding='utf-8')
+        logger.info(f"[{task_id}] 已启动 pid={proc.pid}")
+        
+        # 6. 启动日志采集线程
+        threading.Thread(
+            target=self._log_reader,
+            args=(task_id, proc),
+            daemon=True,
+            name=f"log-{task_id}"
+        ).start()
+        
+        # 7. 记录事件
+        self._log_run_event(task_id, 'started', proc.pid)
+        
+        return True
     
-    def stop_analysis_service(self, process_id: str) -> Dict:
-        """停止指定分析服务实例"""
-        proc_info = self.analysis_services.get(process_id)
-        
-        # 尝试从监控系统获取
-        if not proc_info:
-            info = self._monitor.get_status(process_id)
-            if info and info.pid:
-                proc_info = {'pid': info.pid}
-        
-        # 如果还是找不到，尝试通过 PID 前缀匹配查找（关键修复！）
-        if not proc_info:
-            # 提取 service_id（去掉日期和后缀）
-            service_id_prefix = process_id.rsplit('_', 2)[0] if '_' in process_id else process_id
-            print(f"[DEBUG] Trying to find analysis process by prefix: {service_id_prefix}")
-            
-            # 在 self.analysis_services 中查找匹配的进程
-            for sid, info in self.analysis_services.items():
-                if sid.startswith(service_id_prefix) and info and info.get('pid'):
-                    print(f"[DEBUG] Found matching analysis process: {sid}")
-                    proc_info = info
-                    process_id = sid
-                    break
-            
-            # 在 Redis 中查找
-            if not proc_info and hasattr(self, '_monitor') and self._monitor:
-                try:
-                    all_processes = self._monitor.get_all_processes(include_stopped=False)
-                    for proc in all_processes:
-                        sid = getattr(proc, 'process_id', '')
-                        if sid.startswith(service_id_prefix):
-                            print(f"[DEBUG] Found matching analysis process in Redis: {sid}")
-                            proc_info = {'pid': getattr(proc, 'pid', None)}
-                            process_id = sid
-                            break
-                except Exception as e:
-                    print(f"[DEBUG] Error searching in Redis: {e}")
-        
-        if not proc_info or not proc_info.get('pid'):
-            return {'success': False, 'message': f'{process_id} 未在运行或进程信息不完整'}
-        
+    # ---- 日志采集 ----
+    
+    def _log_reader(self, task_id: str, proc: subprocess.Popen):
+        """后台线程：读取子进程stdout，写入独立日志文件"""
+        log_file = self.log_dir / f"{task_id}.log"
         try:
-            pid = proc_info['pid']
-            print(f"[DEBUG] Stopping analysis PID: {pid}")
-            
-            if self._is_process_running(pid):
-                parent = psutil.Process(pid)
-                for child in parent.children(recursive=True):
-                    try:
-                        child.terminate()
-                    except:
-                        pass
-                parent.terminate()
+            with open(log_file, 'a', encoding='utf-8', errors='replace') as f:
+                header = f"\n{'='*60}\n[{datetime.now()}] 进程启动 (pid={proc.pid})\n{'='*60}\n"
+                f.write(header)
+                f.flush()
                 
-                gone, alive = psutil.wait_procs([parent], timeout=3)
-                if alive:
-                    for p in alive:
-                        p.kill()
-            
-            # 从本地状态移除
-            if process_id in self.analysis_services:
-                self.analysis_services[process_id] = None
-            
-            # 从监控系统注销
-            self._unregister_process(process_id)
-            
-            return {'success': True, 'message': f'{process_id} 已停止'}
+                for line in proc.stdout:
+                    ts = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                    f.write(f"[{ts}] {line}")
+                    f.flush()
         except Exception as e:
-            print(f"[ERROR] Exception in stop_analysis_service: {e}")
-            import traceback
-            traceback.print_exc()
-            return {'success': False, 'message': f'停止失败: {str(e)}'}
+            logger.error(f"[{task_id}] 日志采集异常: {e}")
+        
+        exit_code = proc.returncode if proc.returncode is not None else -1
+        
+        footer = f"\n[{datetime.now()}] 进程退出 (exit_code={exit_code})\n"
+        try:
+            with open(log_file, 'a', encoding='utf-8') as f:
+                f.write(footer)
+                f.flush()
+        except Exception:
+            pass
+        
+        (self.pid_dir / f"{task_id}.pid").unlink(missing_ok=True)
+        self._log_run_event(task_id, 'exited', proc.pid, exit_code=exit_code)
+        
+        logger.warning(f"[{task_id}] 进程退出 (exit_code={exit_code})")
     
-    def _generate_analysis_wrapper(self, service_id: str, config: Dict, params: Dict) -> str:
-        """生成分析服务的启动包装脚本"""
-        # 使用正斜杠，避免转义问题
-        project_root = str(self.project_root).replace('\\', '/')
-        
-        # 统一的包装模板
-        def make_wrapper(import_path: str, func_name: str, args_str: str) -> str:
-            return f'''import sys
-import traceback
-import os
-from pathlib import Path
-
-# 确保路径设置正确（必须在导入其他模块之前）
-PROJECT_ROOT = r"{project_root}"
-SRC_PATH = os.path.join(PROJECT_ROOT, "src")
-
-# 清除可能冲突的路径，确保 src 在最前面
-if PROJECT_ROOT in sys.path:
-    sys.path.remove(PROJECT_ROOT)
-if SRC_PATH in sys.path:
-    sys.path.remove(SRC_PATH)
-
-sys.path.insert(0, PROJECT_ROOT)
-sys.path.insert(0, SRC_PATH)
-
-# 创建日志目录
-log_dir = Path(PROJECT_ROOT) / "logs" / "analysis"
-log_dir.mkdir(parents=True, exist_ok=True)
-log_file = log_dir / "{service_id}.log"
-
-def log(msg):
-    try:
-        with open(log_file, "a", encoding="utf-8") as f:
-            f.write(f"[{{msg}}]\\n")
-    except:
-        pass
-
-log("=" * 60)
-log(f"[INIT] 启动 {service_id}")
-log(f"[INIT] PROJECT_ROOT: {{PROJECT_ROOT}}")
-log(f"[INIT] SRC_PATH: {{SRC_PATH}}")
-log(f"[INIT] sys.path[0:2]: {{sys.path[0:2]}}")
-
-try:
-    {import_path}
-    from gs2026.utils.task_runner import run_daemon_task
-    log("[RUN] 调用 run_daemon_task")
-    # 使用 daemon=False 前台运行，防止进程退出
-    run_daemon_task(target={func_name}, args={args_str}, daemon=False)
-    log("[EXIT] 正常退出")
-except Exception as e:
-    log(f"[ERROR] {{type(e).__name__}}: {{str(e)}}")
-    log(traceback.format_exc())
-    raise
-'''
-        
-        if service_id == 'event_driven':
-            date_list = params.get('date_list', '')
-            dates = [d.strip() for d in date_list.split(',') if d.strip()]
-            return make_wrapper(
-                'from gs2026.analysis.worker.message.deepseek.deepseek_analysis_event_driven import analysis_event_driven',
-                'analysis_event_driven',
-                f'({dates},)'
+    # ---- 事件日志（写MySQL） ----
+    
+    def _log_run_event(self, task_id: str, event: str, pid: int = None, exit_code: int = None):
+        """记录任务运行事件到 MySQL sys_task_run_event"""
+        try:
+            from gs2026.dashboard2.services.task_event_log import log_task_event
+            log_task_event(task_id=task_id, event=event, pid=pid, exit_code=exit_code)
+        except Exception:
+            pass
+    
+    def _log_crash(self, task_id: str, exit_code: int, error_msg: str):
+        """记录崩溃信息到 MySQL sys_task_crash_log"""
+        try:
+            from gs2026.dashboard2.services.task_event_log import log_crash
+            log_crash(
+                task_id=task_id,
+                crash_type='start_failed',
+                exit_code=exit_code,
+                error_msg=error_msg,
+                last_log_lines=self._tail_log(task_id, 20)
             )
+        except Exception:
+            pass
+    
+    # ---- 状态查询 ----
+    
+    def _tail_log(self, task_id: str, n: int = 20) -> list:
+        """读取日志最后N行"""
+        log_file = self.log_dir / f"{task_id}.log"
+        if not log_file.exists():
+            return []
+        try:
+            lines = log_file.read_text(encoding='utf-8', errors='replace').split('\n')
+            return lines[-n:]
+        except Exception:
+            return []
+    
+    def status(self, task_id: str) -> dict:
+        """获取任务详细状态"""
+        running = self.is_running(task_id)
+        pid = self.get_pid(task_id)
+        log_file = self.log_dir / f"{task_id}.log"
         
-        elif service_id == 'news_cls':
-            polling_time = int(params.get('polling_time', 10))
-            year = params.get('year', '2026')
-            return make_wrapper(
-                'from gs2026.analysis.worker.message.deepseek.deepseek_analysis_news_cls import time_task_do_cls',
-                'time_task_do_cls',
-                f'({polling_time}, "{year}")'
-            )
-        
-        elif service_id == 'news_combine':
-            polling_time = int(params.get('polling_time', 10))
-            year = params.get('year', '2026')
-            return make_wrapper(
-                'from gs2026.analysis.worker.message.deepseek.deepseek_analysis_news_combine import time_task_do_combine',
-                'time_task_do_combine',
-                f'({polling_time},)'
-            )
-        
-        elif service_id == 'news_ztb':
-            date_list = params.get('date_list', '')
-            dates = [d.strip() for d in date_list.split(',') if d.strip()]
-            return make_wrapper(
-                'from gs2026.analysis.worker.message.deepseek.deepseek_analysis_news_ztb import analysis_ztb',
-                'analysis_ztb',
-                f'({dates},)'
-            )
-        
-        elif service_id == 'notice':
-            polling_time = int(params.get('polling_time', 1))
-            year = params.get('year', '2026')
-            return make_wrapper(
-                'from gs2026.analysis.worker.message.deepseek.deepseek_analysis_notice import timer_task_do_notice',
-                'timer_task_do_notice',
-                f'({polling_time}, "{year}")'
-            )
-        
-        return ''
-
-    def stopAll(self) -> Dict:
-        """停止所有进程（通过PID强制停止）"""
-        stopped_count = 0
-        failed_count = 0
-        
-        # 1. 停止 self.services 中的进程
-        for process_id, proc_info in list(self.services.items()):
-            if proc_info and proc_info.get('pid'):
-                try:
-                    pid = proc_info['pid']
-                    if self._is_process_running(pid):
-                        try:
-                            parent = psutil.Process(pid)
-                            for child in parent.children(recursive=True):
-                                try: child.terminate()
-                                except: pass
-                            parent.terminate()
-                            gone, alive = psutil.wait_procs([parent], timeout=3)
-                            if alive:
-                                for p in alive: p.kill()
-                        except psutil.NoSuchProcess:
-                            pass
-                    
-                    self.services[process_id] = None
-                    try: self._unregister_process(process_id)
-                    except: pass
-                    
-                    stopped_count += 1
-                except Exception as e:
-                    print(f"[ERROR] Failed to stop {process_id}: {e}")
-                    failed_count += 1
-        
-        # 2. 从 Redis 获取所有进程并停止
-        if hasattr(self, '_monitor') and self._monitor:
-            try:
-                all_processes = self._monitor.get_all_processes(include_stopped=False)
-                for proc in all_processes:
-                    try:
-                        pid = getattr(proc, 'pid', None)
-                        process_id = getattr(proc, 'process_id', None)
-                        if pid and self._is_process_running(pid):
-                            try:
-                                parent = psutil.Process(pid)
-                                for child in parent.children(recursive=True):
-                                    try: child.terminate()
-                                    except: pass
-                                parent.terminate()
-                                gone, alive = psutil.wait_procs([parent], timeout=3)
-                                if alive:
-                                    for p in alive: p.kill()
-                            except psutil.NoSuchProcess:
-                                pass
-                            
-                            if process_id:
-                                try: self._unregister_process(process_id)
-                                except: pass
-                            
-                            stopped_count += 1
-                    except Exception as e:
-                        print(f"[ERROR] Failed to stop process from Redis: {e}")
-                        failed_count += 1
-            except Exception as e:
-                print(f"[ERROR] Failed to get processes from Redis: {e}")
-        
-        return {
-            'success': True,
-            'stopped': stopped_count,
-            'failed': failed_count,
-            'message': f'已停止 {stopped_count} 个进程，失败 {failed_count} 个'
+        result = {
+            'task_id': task_id,
+            'running': running,
+            'pid': pid,
+            'log_size_kb': round(log_file.stat().st_size / 1024, 1) if log_file.exists() else 0,
         }
-
-
-# 创建全局进程管理器实例
-process_manager = ProcessManager()
+        
+        if running and pid:
+            try:
+                p = subprocess.run(
+                    ['tasklist', '/FI', f'PID eq {pid}', '/FO', 'CSV', '/NH'],
+                    capture_output=True, text=True, timeout=5,
+                    creationflags=subprocess.CREATE_NO_WINDOW
+                )
+                parts = [x.strip().strip('"') for x in p.stdout.strip().split(',')]
+                if len(parts) >= 5:
+                    mem_str = parts[4].replace(' K', '').replace(',', '').replace('"', '')
+                    try:
+                        result['memory_mb'] = int(mem_str) // 1024
+                    except ValueError:
+                        result['memory_mb'] = 0
+            except Exception:
+                result['memory_mb'] = 0
+        
+        return result
