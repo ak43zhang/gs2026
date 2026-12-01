@@ -80,7 +80,7 @@ def save_progress():
                 'doc_version': data.get('docVersion'),
                 'position_json': json.dumps(position),
                 'percent': position.get('percent', 0),
-                'total_read_time': stats.get('totalReadTime', 0),
+                'total_read_time': int(stats.get('totalReadTime', 0)) // 1000,  # 前端传毫秒，存秒
                 'last_read_at': stats.get('lastReadAt', int(datetime.now().timestamp())),
                 'read_count': 1,
                 'device_type': meta.get('deviceType', 'desktop'),
@@ -154,7 +154,7 @@ def save_progress_batch():
                     'doc_version': item.get('docVersion'),
                     'position_json': json.dumps(position),
                     'percent': position.get('percent', 0),
-                    'total_read_time': stats.get('totalReadTime', 0),
+                    'total_read_time': int(stats.get('totalReadTime', 0)) // 1000,  # 前端传毫秒，存秒
                     'last_read_at': stats.get('lastReadAt', int(datetime.now().timestamp())),
                     'read_count': 1,
                     'device_type': meta.get('deviceType', 'desktop'),
