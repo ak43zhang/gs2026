@@ -163,7 +163,7 @@ class Config:
     
     @staticmethod
     def db_host() -> str:
-        return get_str("database.host", "192.168.0.102")
+        return get_str("database.host", "192.168.0.103")
     
     @staticmethod
     def db_port() -> int:

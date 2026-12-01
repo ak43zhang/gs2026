@@ -3,8 +3,8 @@
 common:
 #    url: "mysql+mysqlconnector://root:123456@192.168.0.109:3306/gs?charset=utf8&ssl_disabled=True"
 #    url: "mysql+mysqlconnector://root:123456@192.168.0.102:3306/gs?charset=utf8&ssl_disabled=True"
-    url: "mysql+pymysql://root:123456@192.168.0.102:3306/gs?charset=utf8&ssl_disabled=True"
-    mysql_ip: "192.168.0.102"
+    url: "mysql+pymysql://root:123456@192.168.0.103:3306/gs?charset=utf8&ssl_disabled=True"
+    mysql_ip: "192.168.0.103"
 
     redis:
         host: 'localhost'
@@ -39,7 +39,7 @@ common:
 
 
 mysql:
-    host: "192.168.0.102"
+    host: "192.168.0.103"
     port: 3306
     user: "root"
     password: "123456"

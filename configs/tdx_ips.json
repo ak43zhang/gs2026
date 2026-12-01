@@ -1,65 +1,8 @@
 {
-  "updated_at": "2026-10-08 08:53:54",
+  "updated_at": "2026-12-01 08:54:09",
   "test_symbol": "600000",
   "total_candidates": 103,
-  "tcp_ok": 26,
-  "data_ok": 8,
-  "servers": [
-    {
-      "ip": "117.34.114.14",
-      "port": 7709,
-      "latency_ms": 146,
-      "name": "国泰君安",
-      "bond_quotes": 3
-    },
-    {
-      "ip": "117.34.114.17",
-      "port": 7709,
-      "latency_ms": 158,
-      "name": "国泰君安",
-      "bond_quotes": 3
-    },
-    {
-      "ip": "117.34.114.13",
-      "port": 7709,
-      "latency_ms": 159,
-      "name": "国泰君安",
-      "bond_quotes": 3
-    },
-    {
-      "ip": "117.34.114.27",
-      "port": 7709,
-      "latency_ms": 162,
-      "name": "国泰君安",
-      "bond_quotes": 3
-    },
-    {
-      "ip": "117.34.114.18",
-      "port": 7709,
-      "latency_ms": 163,
-      "name": "国泰君安",
-      "bond_quotes": 3
-    },
-    {
-      "ip": "117.34.114.20",
-      "port": 7709,
-      "latency_ms": 174,
-      "name": "国泰君安",
-      "bond_quotes": 3
-    },
-    {
-      "ip": "117.34.114.16",
-      "port": 7709,
-      "latency_ms": 178,
-      "name": "国泰君安",
-      "bond_quotes": 3
-    },
-    {
-      "ip": "117.34.114.15",
-      "port": 7709,
-      "latency_ms": 189,
-      "name": "国泰君安",
-      "bond_quotes": 3
-    }
-  ]
+  "tcp_ok": 19,
+  "data_ok": 0,
+  "servers": []
 }
