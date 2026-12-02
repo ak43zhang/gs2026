@@ -126,6 +126,17 @@ class Initializer:
             with app.app_context():
                 service.init_all()
             
+            # 初始化 OKX 监控表
+            try:
+                from gs2026.monitor.okx.data_writer import ensure_tables
+                from sqlalchemy import create_engine
+                from gs2026.dashboard2.config import Config
+                okx_engine = create_engine(Config.SQLALCHEMY_DATABASE_URI, pool_recycle=3600)
+                ensure_tables(okx_engine)
+                logger.info("✓ OKX 监控表已初始化")
+            except Exception as e:
+                logger.warning(f"⚠ OKX 监控表初始化跳过: {e}")
+            
             logger.info("✓ 定时任务调度中心已初始化")
             return True
         except Exception as e:

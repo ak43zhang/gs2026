@@ -1,8 +1,8 @@
 {
-  "updated_at": "2026-12-01 08:54:09",
+  "updated_at": "2026-12-02 08:54:11",
   "test_symbol": "600000",
   "total_candidates": 103,
-  "tcp_ok": 19,
+  "tcp_ok": 18,
   "data_ok": 0,
   "servers": []
 }

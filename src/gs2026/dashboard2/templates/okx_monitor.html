@@ -1,0 +1,517 @@
+{% extends "base.html" %}
+
+{% block title %}OKX 合约实时监控{% endblock %}
+
+{% block content %}
+<style>
+:root {
+  --okx-green: #0ecb81;
+  --okx-red:   #f6465d;
+  --okx-bg:    #0b0e11;
+  --okx-card:  #1e2329;
+  --okx-border:#2b3139;
+  --okx-text:  #eaecef;
+  --okx-muted: #848e9c;
+}
+body { background: var(--okx-bg); color: var(--okx-text); font-family: -apple-system, 'SF Pro Text', sans-serif; }
+
+/* ===== 顶部状态栏 ===== */
+.okx-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 24px; background: var(--okx-card); border: 1px solid var(--okx-border);
+  border-radius: 8px; margin-bottom: 20px;
+}
+.okx-header h1 { font-size: 22px; margin: 0; }
+.okx-status { display: flex; gap: 16px; align-items: center; }
+.status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+.status-dot.on  { background: var(--okx-green); box-shadow: 0 0 8px var(--okx-green); animation: pulse 2s infinite; }
+.status-dot.off { background: var(--okx-red); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* ===== 统计卡片 ===== */
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px,1fr)); gap: 12px; margin-bottom: 20px; }
+.stat-card {
+  background: var(--okx-card); border: 1px solid var(--okx-border);
+  border-radius: 8px; padding: 16px; text-align: center;
+}
+.stat-card .label { color: var(--okx-muted); font-size: 12px; margin-bottom: 4px; }
+.stat-card .value { font-size: 24px; font-weight: 700; }
+.stat-card .value.up   { color: var(--okx-green); }
+.stat-card .value.down { color: var(--okx-red); }
+
+/* ===== 标签页 ===== */
+.okx-tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--okx-border); }
+.okx-tab {
+  background: none; border: none; color: var(--okx-muted); padding: 10px 20px;
+  cursor: pointer; font-size: 14px; border-bottom: 2px solid transparent; transition: all .2s;
+}
+.okx-tab:hover { color: var(--okx-text); }
+.okx-tab.active { color: var(--okx-green); border-bottom-color: var(--okx-green); }
+.tab-pane { display: none; }
+.tab-pane.active { display: block; }
+
+/* ===== 表格 ===== */
+.okx-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.okx-table th {
+  background: #151a1f; color: var(--okx-muted); padding: 10px 12px;
+  text-align: left; font-weight: 500; border-bottom: 1px solid var(--okx-border);
+  position: sticky; top: 0; cursor: pointer; user-select: none;
+}
+.okx-table th:hover { color: var(--okx-text); }
+.okx-table td { padding: 9px 12px; border-bottom: 1px solid #1e2329; }
+.okx-table tr:hover { background: #1e2329; }
+.up   { color: var(--okx-green); }
+.down { color: var(--okx-red); }
+.inst-link { color: #f0b90b; text-decoration: none; font-family: monospace; font-size: 13px; }
+.inst-link:hover { text-decoration: underline; }
+
+/* ===== 过滤器 ===== */
+.filter-bar { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+.filter-bar select, .filter-bar input {
+  background: var(--okx-card); border: 1px solid var(--okx-border);
+  color: var(--okx-text); padding: 6px 12px; border-radius: 4px; font-size: 13px;
+}
+.filter-bar select:focus, .filter-bar input:focus { outline: 1px solid #f0b90b; border-color: #f0b90b; }
+
+/* ===== 告警面板 ===== */
+.alert-item {
+  padding: 10px 14px; border-radius: 6px; margin-bottom: 8px;
+  border-left: 4px solid; font-size: 13px;
+}
+.alert-item.warning  { background: #1a1500; border-color: #f0b90b; color: #f0b90b; }
+.alert-item.critical { background: #1a0005; border-color: var(--okx-red); color: var(--okx-red); }
+.alert-item.info     { background: #001a10; border-color: var(--okx-green); color: var(--okx-green); }
+.alert-time { color: var(--okx-muted); font-size: 11px; margin-top: 4px; }
+
+/* ===== 加载 ===== */
+.loading { text-align: center; padding: 40px; color: var(--okx-muted); }
+.spinner {
+  display: inline-block; width: 24px; height: 24px; border: 2px solid var(--okx-border);
+  border-top-color: #f0b90b; border-radius: 50%; animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ===== 响应式 ===== */
+@media (max-width: 768px) {
+  .okx-table { font-size: 11px; }
+  .okx-table th, .okx-table td { padding: 6px 8px; }
+  .stat-grid { grid-template-columns: repeat(2, 1fr); }
+}
+</style>
+
+<!-- ==================== 顶部 ==================== -->
+<div class="okx-header">
+  <div style="display:flex;align-items:center;gap:12px">
+    <span style="font-size:28px">₿</span>
+    <div>
+      <h1>OKX 合约实时监控</h1>
+      <small style="color:var(--okx-muted)">SWAP + FUTURES + OPTION · WebSocket 实时推送</small>
+    </div>
+  </div>
+  <div class="okx-status">
+    <span id="ws-status"><span class="status-dot off"></span>未连接</span>
+    <span id="inst-count" style="color:var(--okx-muted)">-- 个合约</span>
+    <button class="btn btn-sm" onclick="refreshAll()">🔄 刷新</button>
+  </div>
+</div>
+
+<!-- ===== 统计卡片 ===== -->
+<div class="stat-grid" id="stat-cards">
+  <div class="stat-card"><div class="label">监控合约</div><div class="value" id="s-instruments">--</div></div>
+  <div class="stat-card"><div class="label">24h 成交量(USDT)</div><div class="value" id="s-volume">--</div></div>
+  <div class="stat-card"><div class="label">最高涨幅</div><div class="value up"   id="s-gain">--</div></div>
+  <div class="stat-card"><div class="label">最大跌幅</div><div class="value down" id="s-loss">--</div></div>
+  <div class="stat-card"><div class="label">异常告警</div><div class="value" id="s-alerts" style="color:#f0b90b">--</div></div>
+  <div class="stat-card"><div class="label">活跃连接</div><div class="value" id="s-shards">--</div></div>
+</div>
+
+<!-- ===== 标签页 ===== -->
+<div class="okx-tabs">
+  <button class="okx-tab active" onclick="switchTab('overview', this)">📊 行情总览</button>
+  <button class="okx-tab" onclick="switchTab('gainers', this)">📈 涨幅榜</button>
+  <button class="okx-tab" onclick="switchTab('funding', this)">💰 资金费率</button>
+  <button class="okx-tab" onclick="switchTab('oi', this)">📦 持仓量</button>
+  <button class="okx-tab" onclick="switchTab('spread', this)">🔀 跨期套利</button>
+  <button class="okx-tab" onclick="switchTab('alerts', this)">⚠️ 异常告警</button>
+</div>
+
+<!-- ===== 行情总览 ===== -->
+<div id="tab-overview" class="tab-pane active">
+  <div class="filter-bar">
+    <select id="filter-type" onchange="loadTickers()">
+      <option value="">全部衍生品</option>
+      <option value="SWAP">永续合约 SWAP</option>
+      <option value="FUTURES">交割合约 FUTURES</option>
+      <option value="OPTION">期权 OPTION</option>
+    </select>
+    <select id="filter-sort" onchange="loadTickers()">
+      <option value="vol24h_desc">成交量 ↓</option>
+      <option value="vol24h_asc">成交量 ↑</option>
+      <option value="chg_desc">涨幅 ↓</option>
+      <option value="chg_asc">涨幅 ↑</option>
+      <option value="oi_desc">持仓量 ↓</option>
+    </select>
+    <input type="text" id="filter-search" placeholder="搜索合约..." oninput="loadTickers()" style="width:160px">
+    <span id="ticker-count" style="color:var(--okx-muted);font-size:12px"></span>
+  </div>
+  <div style="max-height:70vh;overflow:auto">
+    <table class="okx-table">
+      <thead>
+        <tr>
+          <th>合约</th><th>最新价</th><th>24h涨跌</th><th>最高</th><th>最低</th>
+          <th>24h成交量</th><th>持仓量</th><th>OI变化</th><th>资金费率</th><th>标记价</th>
+        </tr>
+      </thead>
+      <tbody id="ticker-body"><tr><td colspan="10" class="loading"><div class="spinner"></div> 加载中...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ===== 涨幅榜 ===== -->
+<div id="tab-gainers" class="tab-pane">
+  <div class="filter-bar">
+    <button class="btn btn-sm" onclick="loadTopMovers('gainers')">📈 涨幅榜</button>
+    <button class="btn btn-sm" onclick="loadTopMovers('losers')">📉 跌幅榜</button>
+    <select id="mover-type" onchange="loadTopMovers()">
+      <option value="SWAP">SWAP</option>
+      <option value="FUTURES">FUTURES</option>
+      <option value="">全部</option>
+    </select>
+  </div>
+  <div style="max-height:70vh;overflow:auto">
+    <table class="okx-table">
+      <thead><tr><th>#</th><th>合约</th><th>最新价</th><th>24h涨跌</th><th>最高</th><th>最低</th><th>成交量</th></tr></thead>
+      <tbody id="mover-body"><tr><td colspan="7" class="loading">加载中...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ===== 资金费率 ===== -->
+<div id="tab-funding" class="tab-pane">
+  <div class="filter-bar">
+    <button class="btn btn-sm" onclick="loadFunding()">🔄 刷新</button>
+    <span style="color:var(--okx-muted);font-size:12px">资金费率每8小时结算一次，极端费率提示套利机会</span>
+  </div>
+  <div style="max-height:70vh;overflow:auto">
+    <table class="okx-table">
+      <thead><tr><th>#</th><th>合约</th><th>资金费率</th><th>已实现</th><th>下次结算</th><th>方向</th></tr></thead>
+      <tbody id="funding-body"><tr><td colspan="6" class="loading">加载中...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ===== 持仓量 ===== -->
+<div id="tab-oi" class="tab-pane">
+  <div class="filter-bar">
+    <button class="btn btn-sm" onclick="loadOI()">🔄 刷新</button>
+    <span style="color:var(--okx-muted);font-size:12px">持仓量排名 — 反映市场参与度和流动性</span>
+  </div>
+  <div style="max-height:70vh;overflow:auto">
+    <table class="okx-table">
+      <thead><tr><th>#</th><th>合约</th><th>持仓量</th><th>最新价</th><th>24h OI变化</th></tr></thead>
+      <tbody id="oi-body"><tr><td colspan="5" class="loading">加载中...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ===== 跨期套利 ===== -->
+<div id="tab-spread" class="tab-pane">
+  <div class="filter-bar">
+    <select id="spread-uly" onchange="loadSpread()">
+      <option value="">全部标的</option>
+      <option value="BTC">BTC-USDT</option>
+      <option value="ETH">ETH-USDT</option>
+      <option value="SOL">SOL-USDT</option>
+      <option value="BNB">BNB-USDT</option>
+    </select>
+    <button class="btn btn-sm" onclick="loadSpread()">🔄 刷新</button>
+    <span style="color:var(--okx-muted);font-size:12px">同品种不同到期日合约价差 — 正套/反套机会</span>
+  </div>
+  <div style="max-height:70vh;overflow:auto">
+    <table class="okx-table">
+      <thead><tr><th>标的</th><th>近月合约</th><th>价格</th><th>远月合约</th><th>价格</th><th>价差%</th></tr></thead>
+      <tbody id="spread-body"><tr><td colspan="6" class="loading">加载中...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ===== 异常告警 ===== -->
+<div id="tab-alerts" class="tab-pane">
+  <div class="filter-bar">
+    <button class="btn btn-sm" onclick="loadAlerts()">🔄 刷新</button>
+    <select id="alert-level" onchange="loadAlerts()">
+      <option value="">全部级别</option>
+      <option value="critical">🔴 严重</option>
+      <option value="warning">🟡 警告</option>
+      <option value="info">🟢 信息</option>
+    </select>
+  </div>
+  <div id="alert-list" style="max-height:70vh;overflow:auto"></div>
+</div>
+
+<script>
+// ================================================================
+// 工具函数
+// ================================================================
+function fmt(n, d=2) { return n == null ? '--' : Number(n).toLocaleString('zh-CN', {minimumFractionDigits:d, maximumFractionDigits:d}); }
+function fmtVol(n) {
+  if (n == null) return '--';
+  n = Number(n);
+  if (n >= 1e9) return (n/1e9).toFixed(2) + 'B';
+  if (n >= 1e6) return (n/1e6).toFixed(2) + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(2) + 'K';
+  return n.toFixed(2);
+}
+function pctCls(v) { return v == null ? '' : (v >= 0 ? 'up' : 'down'); }
+function pctSign(v) { return v == null ? '' : (v >= 0 ? '+' : ''); }
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.okx-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+  // 切换时刷新数据
+  const loaders = {overview: loadTickers, gainers: loadTopMovers, funding: loadFunding, oi: loadOI, spread: loadSpread, alerts: loadAlerts};
+  if (loaders[name]) loaders[name]();
+}
+
+// ================================================================
+// 监控器状态
+// ================================================================
+async function loadStatus() {
+  try {
+    const r = await fetch('/api/okx/status');
+    const d = await r.json();
+    if (!d.code) {
+      const s = d.data;
+      // 连接状态
+      const wsEl = document.getElementById('ws-status');
+      const shards = s.websocket?.shards || [];
+      const connected = shards.some(sh => sh.connected);
+      wsEl.innerHTML = `<span class="status-dot ${connected?'on':'off'}"></span>${connected?'已连接':'未连接'}`;
+      // 统计
+      document.getElementById('s-instruments').textContent = s.instruments || '--';
+      document.getElementById('s-shards').textContent = shards.length || '--';
+      document.getElementById('s-alerts').textContent = s.alerts || '--';
+
+      // WS 详情
+      if (s.websocket?.shards?.length) {
+        const totalMsgs = shards.reduce((a,b) => a + (b.msg_count||0), 0);
+        console.log(`OKX WS: ${shards.length} shards, ${totalMsgs} msgs`);
+      }
+    }
+  } catch(e) { console.error('Status error:', e); }
+}
+
+// ================================================================
+// Ticker 列表
+// ================================================================
+async function loadTickers() {
+  const type    = document.getElementById('filter-type').value;
+  const sort    = document.getElementById('filter-sort').value;
+  const search  = document.getElementById('filter-search').value.trim();
+  const [orderBy, desc] = sort.split('_');
+
+  let url = `/api/okx/tickers?order_by=${orderBy}&desc=${desc}&limit=200`;
+  if (type) url += `&inst_type=${type}`;
+
+  try {
+    const r = await fetch(url);
+    const d = await r.json();
+    if (d.code) { document.getElementById('ticker-body').innerHTML = `<tr><td colspan="10" class="loading">错误: ${d.message}</td></tr>`; return; }
+
+    let items = d.data.tickers;
+    if (search) items = items.filter(t => t.inst_id.toLowerCase().includes(search.toLowerCase()));
+
+    document.getElementById('ticker-count').textContent = `${items.length} 个合约`;
+
+    // 统计
+    const changes = items.map(t => t.open_24h_pct).filter(v => v != null);
+    const maxGain = Math.max(...changes, 0);
+    const maxLoss = Math.min(...changes, 0);
+    const totalVol = items.reduce((a, t) => a + (t.volume_24h || 0), 0);
+
+    document.getElementById('s-gain').textContent   = (maxGain > 0 ? '+' : '') + maxGain.toFixed(2) + '%';
+    document.getElementById('s-loss').textContent   = maxLoss.toFixed(2) + '%';
+    document.getElementById('s-volume').textContent = fmtVol(totalVol);
+
+    // 渲染表格
+    document.getElementById('ticker-body').innerHTML = items.map((t, i) => {
+      const chgCls = pctCls(t.open_24h_pct);
+      return `<tr>
+        <td><a class="inst-link" href="https://www.okx.com/zh-hans/trade-spot/${t.inst_id.split('-')[0]}-${t.inst_id.split('-')[1]}" target="_blank">${t.inst_id}</a></td>
+        <td>${fmt(t.last)}</td>
+        <td class="${chgCls}">${pctSign(t.open_24h_pct)}${fmt(t.open_24h_pct)}%</td>
+        <td class="up">${fmt(t.high_24h)}</td>
+        <td class="down">${fmt(t.low_24h)}</td>
+        <td>${fmtVol(t.volume_24h)}</td>
+        <td>${fmtVol(t.oi)}</td>
+        <td class="${pctCls(t.oi_24h_pct)}">${pctSign(t.oi_24h_pct)}${fmt(t.oi_24h_pct, 2)}%</td>
+        <td>${t.funding_rate != null ? (t.funding_rate*100).toFixed(4)+'%' : '--'}</td>
+        <td>${fmt(t.mark_px)}</td>
+      </tr>`;
+    }).join('');
+  } catch(e) { console.error('Tickers error:', e); }
+}
+
+// ================================================================
+// 涨幅榜
+// ================================================================
+async function loadTopMovers(type) {
+  const moverType = type || document.getElementById('mover-type')?.value || '';
+  let url = `/api/okx/top_movers?type=gainers&limit=30`;
+  if (moverType) url += `&inst_type=${moverType}`;
+
+  try {
+    const r = await fetch(url);
+    const d = await r.json();
+    if (d.code) return;
+    renderMovers(d.data.movers, 'gainers');
+  } catch(e) { console.error(e); }
+
+  url = `/api/okx/top_movers?type=losers&limit=30${moverType?'&inst_type='+moverType:''}`;
+  try {
+    const r = await fetch(url);
+    const d = await r.json();
+    if (!d.code) renderMovers(d.data.movers, 'losers');
+  } catch(e) { console.error(e); }
+}
+
+function renderMovers(items, type) {
+  const tbody = document.getElementById('mover-body');
+  if (!items.length) { tbody.innerHTML = '<tr><td colspan="7" class="loading">暂无数据</td></tr>'; return; }
+  tbody.innerHTML = items.map((t, i) => {
+    const cls = type === 'gainers' ? 'up' : 'down';
+    return `<tr>
+      <td>${i+1}</td>
+      <td><a class="inst-link" href="https://www.okx.com/zh-hans/trade-spot/${t.inst_id.split('-')[0]}-${t.inst_id.split('-')[1]}" target="_blank">${t.inst_id}</a></td>
+      <td>${fmt(t.last)}</td>
+      <td class="${cls}">${pctSign(t.open_24h_pct)}${fmt(t.open_24h_pct)}%</td>
+      <td class="up">${fmt(t.high_24h)}</td>
+      <td class="down">${fmt(t.low_24h)}</td>
+      <td>${fmtVol(t.volume_24h)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ================================================================
+// 资金费率
+// ================================================================
+async function loadFunding() {
+  try {
+    const r = await fetch('/api/okx/funding_rate?limit=50');
+    const d = await r.json();
+    if (d.code) return;
+    const items = d.data.funding_rates;
+    const tbody = document.getElementById('funding-body');
+    tbody.innerHTML = items.map((t, i) => {
+      const fr = t.funding_rate;
+      const absFr = Math.abs(fr || 0);
+      const extreme = absFr > 0.01;
+      const dir = fr > 0 ? '🟢 多头付费' : '🔴 空头付费';
+      return `<tr ${extreme?'style="background:#1a1500"':''}>
+        <td>${i+1}</td>
+        <td><a class="inst-link" href="https://www.okx.com/zh-hans/trade-spot/${t.inst_id.split('-')[0]}-${t.inst_id.split('-')[1]}" target="_blank">${t.inst_id}</a></td>
+        <td class="${absFr>0.01?'up':''}">${fr!=null?(fr*100).toFixed(4)+'%':'--'}</td>
+        <td>${t.realized_rate!=null?(t.realized_rate*100).toFixed(4)+'%':'--'}</td>
+        <td>${t.funding_time?new Date(Number(t.funding_time)).toLocaleString('zh-CN'):'--'}</td>
+        <td>${dir}</td>
+      </tr>`;
+    }).join('');
+  } catch(e) { console.error(e); }
+}
+
+// ================================================================
+// 持仓量排行
+// ================================================================
+async function loadOI() {
+  try {
+    const r = await fetch('/api/okx/oi_ranking?limit=50');
+    const d = await r.json();
+    if (d.code) return;
+    const items = d.data.oi_ranking;
+    const tbody = document.getElementById('oi-body');
+    tbody.innerHTML = items.map((t, i) => {
+      const cls = pctCls(t.oi_24h_pct);
+      return `<tr>
+        <td>${i+1}</td>
+        <td><a class="inst-link" href="https://www.okx.com/zh-hans/trade-spot/${t.inst_id.split('-')[0]}-${t.inst_id.split('-')[1]}" target="_blank">${t.inst_id}</a></td>
+        <td>${fmtVol(t.oi)}</td>
+        <td>${fmt(t.last)}</td>
+        <td class="${cls}">${pctSign(t.oi_24h_pct)}${fmt(t.oi_24h_pct, 2)}%</td>
+      </tr>`;
+    }).join('');
+  } catch(e) { console.error(e); }
+}
+
+// ================================================================
+// 跨期套利
+// ================================================================
+async function loadSpread() {
+  const uly = document.getElementById('spread-uly')?.value || '';
+  let url = '/api/okx/spread_analysis';
+  if (uly) url += `?uly=${uly}`;
+  try {
+    const r = await fetch(url);
+    const d = await r.json();
+    if (d.code) return;
+    const items = d.data.spreads;
+    const tbody = document.getElementById('spread-body');
+    tbody.innerHTML = items.map((s, i) => {
+      const cls = s.spread_pct >= 0 ? 'up' : 'down';
+      return `<tr>
+        <td>${s.uly}</td>
+        <td><a class="inst-link" href="https://www.okx.com/zh-hans/trade-spot/${s.low_inst.split('-')[0]}-${s.low_inst.split('-')[1]}" target="_blank">${s.low_inst}</a></td>
+        <td>${fmt(s.low_price)}</td>
+        <td><a class="inst-link" href="https://www.okx.com/zh-hans/trade-spot/${s.high_inst.split('-')[0]}-${s.high_inst.split('-')[1]}" target="_blank">${s.high_inst}</a></td>
+        <td>${fmt(s.high_price)}</td>
+        <td class="${cls}">${pctSign(s.spread_pct)}${s.spread_pct.toFixed(3)}%</td>
+      </tr>`;
+    }).join('');
+  } catch(e) { console.error(e); }
+}
+
+// ================================================================
+// 异常告警
+// ================================================================
+async function loadAlerts() {
+  const level = document.getElementById('alert-level')?.value || '';
+  let url = '/api/okx/alerts?limit=100';
+  if (level) url += `&level=${level}`;
+  try {
+    const r = await fetch(url);
+    const d = await r.json();
+    if (d.code) return;
+    const items = d.data.alerts;
+    const list  = document.getElementById('alert-list');
+    if (!items.length) { list.innerHTML = '<div class="loading">暂无告警 ✅</div>'; return; }
+    list.innerHTML = items.map(a => {
+      const levelCls = a.alert_level || 'info';
+      const time = a.created_at ? new Date(a.created_at).toLocaleString('zh-CN') : '--';
+      const payload = a.payload || {};
+      return `<div class="alert-item ${levelCls}">
+        <strong>[${a.alert_level?.toUpperCase()}] ${a.alert_type}</strong> ${a.inst_id}
+        <div style="margin-top:4px;font-size:12px">${JSON.stringify(payload)}</div>
+        <div class="alert-time">${time}</div>
+      </div>`;
+    }).join('');
+  } catch(e) { console.error(e); }
+}
+
+// ================================================================
+// 全局刷新
+// ================================================================
+async function refreshAll() {
+  await Promise.all([loadStatus(), loadTickers(), loadTopMovers(), loadFunding(), loadOI(), loadSpread(), loadAlerts()]);
+}
+
+// ================================================================
+// 定时刷新
+// ================================================================
+loadStatus();
+refreshAll();
+setInterval(() => { loadStatus(); loadTickers(); }, 15000);   // 15s
+setInterval(() => { loadFunding(); loadOI(); loadSpread(); }, 60000);  // 60s
+setInterval(() => { loadAlerts(); }, 30000);  // 30s
+</script>
+{% endblock %}

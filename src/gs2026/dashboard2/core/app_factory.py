@@ -221,6 +221,10 @@ def _register_page_routes(app):
     @app.route('/scheduler')
     def scheduler():
         return render_template('scheduler.html')
+
+    @app.route('/okx')
+    def okx_monitor():
+        return render_template('okx_monitor.html')
     
     @app.route('/chart/<bond_code>/<stock_code>')
     def chart(bond_code, stock_code):

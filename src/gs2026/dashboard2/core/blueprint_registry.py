@@ -45,6 +45,7 @@ class BlueprintRegistry:
         ('gs2026.dashboard2.routes.knowledge_base', 'kb_bp', None, False),
         ('gs2026.dashboard2.routes.reading_progress', 'reading_bp', None, False),  # 阅读进度API
         ('gs2026.redis.bond_tick_api', 'bp', '/api/bond/tick', False),  # 债券分时缓存API（可插拔）
+        ('gs2026.dashboard2.routes.okx_monitor', 'okx_bp', None, False),  # OKX合约监控API
     ]
     
     @classmethod

@@ -73,6 +73,7 @@ INITIAL_TASKS = [
     ('monitor_gp_zq_rising_signal','股债拉升信号采集','collection','src/gs2026/monitor/monitor_gp_zq_rising_signal.py','gs2026.monitor.gp_zq_rising_signal','0 9 * * 1-5','交易日9:00启动', 0, 1, 600, 180, 2, 30, '', 5),
     ('anomaly_analyzer', '异常AI分析',    'analysis', 'src/gs2026/analysis/worker/realtime/anomaly_analyzer.py', 'gs2026.analysis.worker.realtime.anomaly_analyzer', '0 9 * * 1-5', '交易日9:00启动', 0, 1, 1800, 90, 3, 10, '', 6),
     ('anomaly_correlator','异常关联分析',  'analysis', 'src/gs2026/analysis/worker/realtime/anomaly_correlator.py', 'gs2026.analysis.worker.realtime.anomaly_correlator', '0 9 * * 1-5', '交易日9:00启动(依赖analyzer)', 0, 1, 1800, 90, 3, 10, 'anomaly_analyzer', 7),
+    ('monitor_okx_futures', 'OKX合约实时监控', 'collection', 'src/gs2026/monitor/okx/monitor.py', 'gs2026.monitor.okx.monitor', '*/5 * * * *', '每5分钟自检(24h运行)', 1, 1, 86400, 120, 3, 10, '', 8),
 ]
 
 
